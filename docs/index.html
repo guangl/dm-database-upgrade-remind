@@ -17,15 +17,15 @@
 <main>
   <section class="hero" aria-labelledby="达梦数据库升级参数评审"><div class="frame hero-inner">
     <div><h1 id="达梦数据库升级参数评审">达梦数据库<br><span>升级参数评审</span></h1>
-      <p>离线比对两个构建的参数默认值，生成 Markdown 评审报告。导入实例 CSV 后，可逐项核对源实例与目标版本的差异。</p>
+      <p>离线比对两个构建的参数默认值，生成可搜索的离线 HTML 评审报告，也支持 Markdown。导入实例 CSV 后，可逐项核对源实例与目标版本的差异。</p>
       <div class="actions"><a class="primary" href="#生成第一份报告">生成第一份报告 ↓</a><a href="#pipes">查看管道用法 →</a></div>
     </div>
     <div class="terminal" aria-label="报告查询示例">
-      <div class="terminal-bar"><span><i></i> dm-upgrade-remind</span><span>review.md</span></div>
+      <div class="terminal-bar"><span><i></i> dm-upgrade-remind</span><span>review.html</span></div>
       <div class="screen">
         <p class="comment"># 8.1.4.80 Pack24 → 8.1.4.116 Pack6</p>
-        <p><b>$</b> ./dm-upgrade-remind &#92;<br>&nbsp;&nbsp;--config config.example.toml &#92;<br>&nbsp;&nbsp;--output review.md</p>
-        <p><b>$</b> grep -F CAST_DIGIT_MODE review.md</p>
+        <p><b>$</b> ./upgrade-remind compare &#92;<br>&nbsp;&nbsp;8.1.4.80 8.1.4.116 -o review.html</p>
+        <p class="comment"># 在报告中搜索 CAST_DIGIT_MODE</p>
         <p class="result">| CAST_DIGIT_MODE | 1 | 0 |</p>
       </div>
     </div>
@@ -40,8 +40,8 @@
       <section aria-labelledby="生成第一份报告">
         <h2 id="生成第一份报告">生成第一份报告</h2>
         <p>从 <a href="https://github.com/guangl/dm-upgrade-remind/releases">GitHub Releases</a> 下载对应平台的压缩包，按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#下载校验和使用">发行包说明</a>核对 SHA-256 后解压。在解压目录运行以下命令。</p>
-        <pre><code>./dm-upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md</code></pre>
-        <p>打开 <code>review.md</code> 先看差异计数和默认值变化，再查看仅目标清单有、仅源清单有及待核实的参数。待核实项区分单侧和两侧缺值。短版本号对应多个构建时，从候选中复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
+        <pre><code>./upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.html</code></pre>
+        <p>用浏览器打开 <code>review.html</code>，点击摘要数字筛选类别，输入参数名或中文用途查询。点击参数名可展开说明并查看出处。需要 Markdown 时可输出到 <code>review.md</code>。待核实项区分单侧和两侧缺值。短版本号对应多个构建时，从候选中复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
         <pre><code>./dm-upgrade-remind &#92;
   --low-version 'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24' &#92;
   --high-version 'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6' &#92;

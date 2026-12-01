@@ -7,6 +7,12 @@
 | [8.1.4.80 Pack24](8.1.4.80-pack24.csv) | V8.1.4.80-Build(2025.07.28-285229)ENT Pack24 | 03134284368-20250728-285229-20149 | 830 | 42 |
 | [8.1.4.116 Pack6](8.1.4.116-pack6.csv) | V8.1.4.116-Build(2025.09.09-292243)ENT Pack6 | 03134284404-20250909-292243-20164 | 846 | 42 |
 
+## HTML 参数说明
+
+[参数说明表](parameter-notes.tsv)收录这两个构建评审中出现的参数。标记为 `pack24`、`pack6` 和 `both` 的说明根据下表对应发行包中 `dmserver` 的同名配置项注释整理。报告按完整构建号匹配；同一参数在两个构建的取值含义有差异时，分别展示两条说明。比如 `CHAR_CHECK_INTEGRATED` 的 0 在 Pack24 注释中表示默认策略，Pack6 注释中表示跳过检查。
+
+`storage` 和 `init` 条目整理自达梦手册。网页内嵌说明正文，并提供出处链接。默认值与差异计数始终取自版本清单。[DM 物理存储结构](https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html) · [dminit 参数详解](https://eco.dameng.com/document/dm/zh-cn/pm/dminit-parameters.html)
+
 ## 构建与内容校验
 
 | 文件 | SHA-256 |

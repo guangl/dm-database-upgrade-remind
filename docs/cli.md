@@ -8,8 +8,10 @@
 upgrade-remind add "$build"
 upgrade-remind import "$build" defaults.csv
 upgrade-remind list
-upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md
+upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.html
 ```
+
+输出文件后缀决定格式。`.html` 和 `.htm`（忽略大小写）生成可离线打开的单文件网页，其他后缀及标准输出使用 Markdown。配置文件的 `output` 同样适用。在 HTML 报告中点击摘要卡片筛选类别，输入参数名或说明关键词即可查询。点击参数名可展开详情，再次点击即可收起。实例 CSV 含有 `DESCRIPTION` 列时，详情也会展示该源实例导出的说明。再次点击卡片可取消类别筛选。浏览器禁用 JavaScript 时仍可阅读完整表格。成功写入文件后，交互终端会显示评审摘要和文件路径。
 
 交互终端的 `list` 显示完整构建号、清单状态、参数数、已知平台及完整性。已有清单的行标为「可比较」。仅登记的行给出带完整构建号的导入命令，将 defaults.csv 换为实际文件即可。重定向或管道中默认每行一个版本号，使用 `list --details` 可输出带表头的制表符分隔详情。
 

@@ -1,0 +1,68 @@
+name	reference	description
+ALLOWED_CLIENT_VERSIONS	both	限定哪些版本的客户端可以连接数据库。
+AUTH_ENCRYPT_NAME	both	指定处理用户口令时采用的加密算法。
+BAK_PATH	both	指定数据库备份文件的存放目录。
+BCT_PATH	both	指定块变化跟踪（BCT）文件的路径。
+BINARY_AS_HEX	pack6	控制部分 MySQL 兼容函数的返回类型。0 返回 VARCHAR，1 返回 VARBINARY。
+CASE_TYPE_MODE	pack6	决定 CASE 表达式中字符串结果的类型。0 取 VARCHAR，1 取 TEXT。
+CAST_DIGIT_MODE	both	数值列与更强类型的数值常量比较时，1 会将常量转为列的类型，0 关闭这项转换。可用含小数常量的整型列过滤条件核对比较结果。
+CHAR_CHECK_INTEGRATED	pack24	控制字符完整性检查。0 使用本构建的默认策略，1 全部检查，2 跳过检查。
+CHAR_CHECK_INTEGRATED	pack6	控制字符完整性检查。1 执行检查，0 跳过检查。
+CLOB_LIKE_MAX_LEN	pack24	限制 LIKE 条件可筛选的 CLOB 数据长度，单位为 KB。
+CLOB_MAX_CALC_LEN	pack6	限制参与计算的 CLOB 数据长度，单位为 KB。
+CLOB_MAX_IFUN_LEN	pack24	限制内置函数接收的源 CLOB 长度。
+CLT_CACHE_TABLES	both	指定允许在客户端缓存的表。
+COMMIT_WRITE	both	控制提交时是否等待写入完成。WAIT 使用常规提交，NOWAIT 可缩短等待，但需要评估事务持久性。
+COMM_ENCRYPT_NAME	both	指定客户端与服务器通信使用的加密算法。
+CONFIG_PATH	both	指定数据库配置文件所在路径。
+CTL_BAK_PATH	both	指定控制文件 dm.ctl 的备份目录。
+CTL_PATH	both	指定数据库控制文件的路径。
+DB_FILE_NAME_CONVERT	both	定义主库和备库之间数据库文件名的映射规则。
+DEC_BIN_CVT_MODE	pack6	控制 BINARY 与十进制数值之间的转换方向。0 支持从二进制转为数值，1 支持双向转换。
+DEFAULT_WEEK_FORMAT	pack6	为省略模式参数的 WEEK(date) 指定周编号规则，支持 0 到 7。
+DMAP_INI	storage	决定是否采用 dmap.ini 中的规则切换备份还原日志。0 关闭，1 启用。
+DPC_PROXY_TIMEOUT	pack6	指定 DPC 中 SP 故障后，MP 等待多少秒才可代理处理其事务。
+ELOG_ERR_ARR	both	指定哪些数据库错误需要生成错误日志。
+ENABLE_TABLE_EXP_REF_FLAG	pack6	控制表表达式能否引用同一层级的其他表。
+EXCLUDE_DB_NAME	both	指定服务器排除的数据库名称。
+EXCLUDE_RESERVED_WORDS	both	指定需要从保留字集合中排除的词。
+EXTERNAL_CRYPTO_NAME	init	指定用于保护服务器根密钥的加密引擎，建库时设置。
+FIL_CHECK_INTERVAL	pack6	指定文件检查的间隔秒数，0 表示跳过检查。适用于非 Windows 平台。
+HA_INST_CHECK_IP	both	指定 HA 实例检查使用的 IP 地址。
+HA_OTHER_INST_IP	both	记录 HA 对端实例检查使用的 IP 地址。
+INDTAB_MODE	pack6	选择 indtab 使用的数据结构。0 使用红黑树，1 使用动态哈希表。
+INSTANCE_NAME	both	标识数据库实例的名称。
+INVOCATION_OPT_FLAG	storage	控制函数调用相关的优化选项。
+IPV6_ZID	both	指定 IPv6 连接使用的网络接口区域标识（Zone ID）。
+LDAP_HOST	both	指定 LDAP 服务器的地址。
+LISTEN_IP	both	指定数据库服务器接受连接的监听 IP 地址。
+LOAD_HTABLE	storage	指定服务器启动时需要预装载的 HUGE 表。
+LOAD_TABLE	both	指定需要预装载的表。
+LOG_FILE_POSTFIX_NAME	both	指定归档日志文件名的后缀。
+MAL_LEAK_CHECK	storage	控制 MAL 内存泄漏检查。0 关闭，1 开启。
+MAX_CONCURRENT_PTHD_NUM	pack6	限制并发执行时的并行数量。
+MULTI_INDEX_SCAN	pack6	控制优化器是否启用多索引扫描优化。
+NBEXP_OR_CVT_IN_MAX_NUM	pack6	限制将 OR 条件转换为 IN 列表时允许的最大元素数。
+NETSVR_SHM_KEY	pack6	指定本地网络服务使用的共享内存键。
+NLS_DATE_FORMAT	both	指定 DATE 值使用的日期格式串。
+NLS_NUMERIC_CHARACTERS	both	指定数值格式串中 D 对应的小数点字符和 G 对应的分组符。
+NLS_TIMESTAMP_FORMAT	both	指定时间戳使用的格式串。
+NLS_TIMESTAMP_TZ_FORMAT	both	指定带时区时间戳使用的格式串。
+NLS_TIME_FORMAT	both	指定时间值使用的格式串。
+NLS_TIME_TZ_FORMAT	both	指定带时区时间值使用的格式串。
+NO_USE_0	pack24	用途待核实。Pack24 的参数注释只重复了参数名，未解释数值含义。
+OBJECT_PRIV_MODE	pack6	选择对象权限的授予和回收规则。0 使用达梦规则，1 使用 Oracle 兼容规则。
+RANDOM_CRYPTO	both	指定与随机算法相关的密码算法。
+REDO_UNTIL_LSN	both	指定重做操作结束时的日志序列号（LSN）。
+REGISTER_TEXT_IFUN	pack6	决定是否注册一组 TEXT 内置函数。0 跳过注册，1 注册。
+RLOG_HASH_NAME	both	指定重做日志使用的哈希算法。
+RLOG_PARALLEL_NUM	pack6	指定重做日志处理的并行度。
+RS_CACHE_TABLES	both	指定哪些表可以使用结果集缓存。
+SQLTUNE_CATEGORY	both	选择当前会话中生效的 SQL Profile 类别。
+SVR_LOG_NAME	both	选择 sqllog.ini 中要使用的 SQL 日志配置。
+SYSTEM_PATH	both	指定数据库的系统路径。
+TEMP_PATH	both	指定临时文件的存放路径。
+TRACE_PATH	both	指定系统跟踪文件的存放路径。
+TRC_LOG_MODULE	both	配置跟踪日志涉及的模块。
+UNIX_SOCKET_PATHNAME	both	指定本地 Unix 域套接字的文件路径。
+XBOX_DUMP_PATH	storage	指定 DMDPC 将 XBOX 消息暂存到磁盘时使用的目录，与 XBOX_DUMP_THRESHOLD 配合使用。

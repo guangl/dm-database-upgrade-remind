@@ -1145,3 +1145,36 @@ fn scoped_directories_preserve_legacy_history_and_respect_host_config() {
         .contains("默认值不同")
     );
 }
+
+#[test]
+fn html_review_uses_the_configured_suffix_and_escapes_instance_cells() {
+    let fixture = Fixture::new();
+    let (low, high) = listed_versions(&fixture);
+    fixture.write("review.toml", "output = 'review.HTML'\n");
+    fixture.write("instance.csv", "NAME,<field>\nCAST_DIGIT_MODE,<&value>\n");
+    let run = |low: &str| {
+        success(fixture.run(&[
+            "compare",
+            low,
+            &high,
+            "-c",
+            "review.toml",
+            "-i",
+            "instance.csv",
+        ]));
+        fs::read_to_string(fixture.0.join("review.HTML")).unwrap()
+    };
+    let page = run(&low);
+    assert!(page.starts_with("<!doctype html>"));
+    assert!(page.contains(&low) && page.contains(&high));
+    assert!(page.contains("实例 CSV · &lt;field&gt;</th>"));
+    assert!(page.contains("</details></td><td>1</td><td>0</td><td>&lt;&amp;value&gt;</td>"));
+    assert!(page.contains("id=\"sources\""));
+    assert!(page.contains("data-group=\"unknown\""));
+    assert!(page.contains("data-group=\"instance\""));
+
+    let page = run("V8.1.4.120-Build(2026.10.12-99)ENT Pack2");
+    assert!(page.contains("源构建缺少默认参数清单"));
+    assert!(!page.contains("data-group=\"changed\""));
+    assert!(page.contains("</details></td><td>&lt;&amp;value&gt;</td><td>待核实</td><td>0</td>"));
+}
