@@ -65,7 +65,7 @@ jobs:
           binary=dm-upgrade-remind
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
           mkdir -p "dist/$package/docs" "dist/$package/.github/workflows"
-          cp "target/$TARGET/release/$binary" README.md config.example.toml "dist/$package/"
+          cp "target/$TARGET/release/$binary" README.md CHANGELOG.md config.example.toml "dist/$package/"
           cp docs/cli.md docs/github.md "dist/$package/docs/"
           cp .github/workflows/ci.yml .github/workflows/release.yml "dist/$package/.github/workflows/"
           cp -R catalogs "dist/$package/"
@@ -124,7 +124,8 @@ jobs:
               exit 0
             fi
           else
-            flags=(--draft --verify-tag --generate-notes --title "$tag")
+            flags=(--draft --verify-tag --generate-notes --title "$tag"
+                   --notes "[查看此版本的更新日志](https://github.com/$GH_REPO/blob/$tag/CHANGELOG.md)")
             version="${tag%%+*}"
             if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
             gh release create "$tag" "${flags[@]}"

@@ -2,6 +2,8 @@
 
 选择两个已收录的达梦版本，即可在本地生成 Markdown 升级评审清单。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。只有需要对照某个实例时，才需要提供该实例的 `V$DM_INI` CSV。
 
+[项目首页（GitHub Pages）](https://guangl.github.io/dm-upgrade-remind/) · [发行版本与校验文件](https://github.com/guangl/dm-upgrade-remind/releases) · [更新日志](CHANGELOG.md)
+
 - [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、退出码和 `dm-cli` 插件管理命令。
 - [GitHub 仓库与发布指南](docs/github.md)包含源码提交流程、CI 检查、标签发布、发行包下载与校验。
 

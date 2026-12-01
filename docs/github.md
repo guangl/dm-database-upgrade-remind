@@ -1,6 +1,10 @@
 # GitHub 仓库与发布指南
 
-本项目在 GitHub 上的仓库是 `guangl/dm-upgrade-remind`。Release 提供预编译的程序，源码也可通过 Cargo 安装。以下命令适用于 Bash 或 Zsh。[项目仓库](https://github.com/guangl/dm-upgrade-remind) · [发行版本](https://github.com/guangl/dm-upgrade-remind/releases)
+本项目在 GitHub 上的仓库是 `guangl/dm-upgrade-remind`。版本发布后，可从 Release 下载预编译的程序。首次发布前，可按下文从源码构建。以下命令适用于 Bash 或 Zsh。[项目仓库](https://github.com/guangl/dm-upgrade-remind) · [发行版本](https://github.com/guangl/dm-upgrade-remind/releases)
+
+## GitHub Pages
+
+首页位于 `docs/index.html`。合并到默认分支后，在仓库 Settings → Pages → Build and deployment 选择 `Deploy from a branch`，来源选 `main` 和 `/docs`，保存后可在 Actions 查看部署结果。部署成功后，可将首页地址填入仓库 About 的 Website 字段。[项目首页](https://guangl.github.io/dm-upgrade-remind/)
 
 ## 获取源码
 
@@ -41,6 +45,8 @@ cargo llvm-cov --locked --all-targets --fail-under-lines 95 --summary-only
 发布插件新版本时，更新 `Cargo.toml` 的包版本并运行 `cargo check`，把相应的 `Cargo.lock` 变更纳入 PR。插件的 `--version` 和元数据均读取 Cargo 包版本，达梦数据库的版本号独立保存在内置清单中。
 
 ## 发布版本
+
+在发布 PR 中，将[更新日志](https://github.com/guangl/dm-upgrade-remind/blob/main/CHANGELOG.md)的「未发布」条目移至对应的版本和日期标题下，并为后续变更保留「未发布」区。发行包附带该日志，Release 页面提供对应标签的日志链接及 GitHub 自动生成的变更说明。
 
 在已合并并通过 CI 的提交上创建标签。下面从 Cargo 元数据读取版本，避免手抄标签。已发布同一版本时，应先准备下一版本的变更。
 

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="dm-upgrade-remind 的安装、达梦数据库升级参数比对示例与发行资料。">
+  <title>dm-upgrade-remind · 达梦数据库升级参数评审</title>
+  <style>
+    :root { color-scheme: light dark; font-family: "Source Sans 3", system-ui, sans-serif; }
+    body { max-width: 48rem; margin: auto; padding: 3rem 1.25rem; line-height: 1.75; }
+    header { font-family: ui-monospace, monospace; font-weight: bold; }
+    h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); line-height: 1.2; }
+    h2 { margin-top: 2rem; }
+    a { color: #116351; text-underline-offset: .2em; }
+    pre { padding: 1rem; overflow-x: auto; background: #eff4f2; border-radius: .35rem; }
+    @media (prefers-color-scheme: dark) {
+      a { color: #86d7bd; }
+      pre { background: #23312d; }
+    }
+  </style>
+</head>
+<body>
+<header>dm-upgrade-remind</header>
+<main>
+<h1 id="达梦数据库升级参数评审">达梦数据库升级参数评审</h1>
+<p>升级前，用 <code>dm-upgrade-remind</code> 比较源版本和目标版本的参数默认值。生成的 Markdown 报告列出新增、缺失、默认值变化和待核实的参数，可附上源实例导出的参数值，供 DBA 逐项评审。</p>
+<h2 id="生成第一份报告">生成第一份报告</h2>
+<p>从<a href="https://github.com/guangl/dm-upgrade-remind/releases">发行版本</a>选择对应平台的压缩包并按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#下载校验和使用">下载与校验说明</a>核对 SHA-256。也可按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#获取源码">源码构建步骤</a>生成可执行文件。进入程序所在目录后运行以下命令。</p>
+<pre class="sh"><code>./dm-upgrade-remind --list-versions
+./dm-upgrade-remind \
+  --low-version &#39;V8.1.4.80-Build(2025.07.28-285229)ENT Pack24&#39; \
+  --high-version &#39;V8.1.4.116-Build(2025.09.09-292243)ENT Pack6&#39; \
+  --output review.md</code></pre>
+<p>打开 <code>review.md</code> 查看差异。需要对照源实例时，在生成报告的命令中加上 <code>--instance instance.csv</code>。</p>
+<h2 id="项目资料">项目资料</h2>
+<ul>
+<li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/cli.md">命令参考</a>包含 CSV 格式、配置文件和 dm-cli 插件安装步骤。</li>
+<li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/catalogs/README.md">参数清单与 SQL 示例</a>记录每个构建的数据来源和 DuckDB 查询方法。</li>
+<li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/CHANGELOG.md">更新日志</a>记录功能变化和迁移事项。</li>
+<li><a href="https://github.com/guangl/dm-upgrade-remind">源码仓库</a> · <a href="https://github.com/guangl/dm-upgrade-remind/issues">问题反馈</a></li>
+</ul>
+</main>
+</body>
+</html>
