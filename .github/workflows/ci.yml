@@ -10,10 +10,15 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
 jobs:
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +29,7 @@ jobs:
           persist-credentials: false
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: rustup run stable cargo test --locked --all-targets
       - name: Install Zsh if needed
         if: runner.os == 'Linux'
@@ -38,6 +44,7 @@ jobs:
   quality:
     name: Format, lint and coverage
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -53,6 +60,7 @@ jobs:
           python -m coverage report --fail-under=95
       - name: Install Rust components
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy,llvm-tools-preview
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Check CLI name and plugin ID
         shell: bash
         run: |
@@ -61,5 +69,9 @@ jobs:
             python3 -c 'import sys, tomllib; sys.exit(tomllib.loads(sys.stdin.read())["id"] != "@guangl/upgrade-remind")'
       - run: rustup run stable cargo fmt --all --check
       - run: rustup run stable cargo clippy --locked --all-targets -- -D warnings
+      - name: Check Rust documentation
+        run: rustup run stable cargo doc --locked --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
       - run: rustup run stable cargo install cargo-llvm-cov --version 0.8.7 --locked
       - run: rustup run stable cargo llvm-cov --locked --all-targets --fail-under-lines 95 --summary-only

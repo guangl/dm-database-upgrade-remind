@@ -42,7 +42,7 @@ cargo llvm-cov --locked --all-targets --fail-under-lines 95 --summary-only
 
 增加达梦构建时，将存档 CSV、`catalogs/versions.csv` 的登记记录、采集依据与重建后的 `catalogs/versions.duckdb` 一起提交，保证 CLI 和 SQL 用户查询到同一批记录。PR 前运行快照校验、SQL 和 Rust 测试。[新增达梦构建的步骤](../catalogs/README.md#新增达梦构建)
 
-发布插件新版本时，更新 `Cargo.toml` 的包版本并运行 `cargo check`，把相应的 `Cargo.lock` 变更纳入 PR。插件的 `--version` 和元数据均读取 Cargo 包版本，达梦数据库的版本号独立保存在内置清单中。
+发布插件新版本时，将 `Cargo.toml` 和 `dm-plugin.toml` 的 `version` 更新为同一版本，运行 `cargo check` 并提交对应的 `Cargo.lock` 变更。发布工作流会从解压后的发行包运行两个 CLI 入口，核对版本号，并检查插件返回的 ID 和版本是否与随包清单一致。达梦数据库的版本号独立保存在内置清单中。
 
 ## 发布版本
 

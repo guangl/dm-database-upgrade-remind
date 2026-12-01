@@ -20,6 +20,7 @@ jobs:
   version:
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -27,7 +28,6 @@ jobs:
       - name: Check tag against Cargo package version
         shell: bash
         run: |
-          "./${binary#dm-}" import --help
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "dm-upgrade-remind") | .version')
           if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
@@ -49,6 +49,7 @@ jobs:
           - runner: windows-2022
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     env:
       TARGET: ${{ matrix.target }}
     defaults:
@@ -58,11 +59,16 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Build native release binary
+      - name: Install Rust target
         run: |
           rustup toolchain install stable --profile minimal
           rustup target add --toolchain stable "$TARGET"
-          rustup run stable cargo build --release --locked --target "$TARGET"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build release binaries
+        run: rustup run stable cargo build --release --locked --bins --target "$TARGET"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
       - name: Assemble distribution
         run: |
           package="dm-upgrade-remind-$GITHUB_REF_NAME-$TARGET"
@@ -93,8 +99,17 @@ jobs:
           fi
           cd "smoke/$package"
           "./${binary#dm-}" import --help
+          [[ "$("./${binary#dm-}" --version)" == "upgrade-remind ${GITHUB_REF_NAME#v}" ]]
           version=$("./$binary" --version)
           [[ "$version" == "dm-upgrade-remind ${GITHUB_REF_NAME#v}" ]]
+          "./$binary" --dameng-plugin-info | python -c '
+          import os, sys, tomllib
+          info = tomllib.loads(sys.stdin.buffer.read().decode("utf-8"))
+          with open("dm-plugin.toml", "rb") as file:
+              manifest = tomllib.load(file)
+          assert info["id"] == manifest["name"] == "@guangl/upgrade-remind"
+          assert info["version"] == manifest["version"] == os.environ["GITHUB_REF_NAME"][1:]
+          '
           "./$binary" --config config.example.toml --output review.md
           grep -Fxq '## 默认值不同' review.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -110,6 +125,7 @@ jobs:
   publish:
     needs: package
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
