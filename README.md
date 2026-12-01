@@ -2,12 +2,22 @@
 
 [![CI](https://github.com/guangl/dm-upgrade-remind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/guangl/dm-upgrade-remind/actions/workflows/ci.yml) · [![最新发行版](https://img.shields.io/github/v/release/guangl/dm-upgrade-remind)](https://github.com/guangl/dm-upgrade-remind/releases/latest)
 
-选择两个已收录的达梦版本，即可在本地生成 Markdown 升级评审清单。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。只有需要对照某个实例时，才需要提供该实例的 `V$DM_INI` CSV。
+选择两个已收录的达梦版本，即可在本地生成可搜索的 HTML 升级评审报告，也支持 Markdown。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。只有需要对照某个实例时，才需要提供该实例的 `V$DM_INI` CSV。
 
 [项目首页（GitHub Pages）](https://guangl.github.io/dm-upgrade-remind/) · [发行版本与校验文件](https://github.com/guangl/dm-upgrade-remind/releases) · [更新日志](CHANGELOG.md)
 
 - [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、管道用法、Bash/Zsh 补全、退出码和 `dm-cli` 插件管理命令。
 - [GitHub 仓库与发布指南](docs/github.md)包含源码提交流程、CI 检查、标签发布、发行包下载与校验。
+
+## 首次使用
+
+从[发行版](https://github.com/guangl/dm-upgrade-remind/releases)下载对应平台的压缩包，[校验](docs/github.md#下载校验和使用)并解压。在解压目录运行：
+
+```sh
+./upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.html
+```
+
+用浏览器打开 `review.html`，点击差异类别即可筛选，再输入参数名或片段查询。整份报告可离线打开。Windows PowerShell 中使用 `.\upgrade-remind.exe`。需要 Markdown 时，将输出文件名改为 `review.md`。
 
 ## upgrade-remind 短命令
 
@@ -23,17 +33,6 @@ upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md
 插件标识采用 `@作者名/插件名`。本项目的标识是 `@guangl/upgrade-remind`，独立终端命令是 `upgrade-remind`。本机实测 `dm 0.4.1` 不接受带命名空间的插件名，该版本可直接运行独立命令。安装到支持命名空间与动态补全的 `dm` 宿主后，使用 `dm @guangl/upgrade-remind` 即可通过宿主补全插件参数。[安装与启用](docs/cli.md#通过-dm-使用插件补全)
 
 交互式 Shell 支持 Bash 和 Zsh，可在终端按 Tab 补全子命令、构建号和文件路径。[启用补全](docs/cli.md#bash-和-zsh-补全)
-
-## 首次使用
-
-从[最新发行版](https://github.com/guangl/dm-upgrade-remind/releases/latest)下载对应平台的压缩包，按[发行包校验步骤](docs/github.md#下载校验和使用)核对 SHA-256 后解压。在解压目录运行：
-
-```sh
-./dm-upgrade-remind --list-versions
-./dm-upgrade-remind --config config.example.toml --output review.md
-```
-
-Windows PowerShell 中将命令开头的 `./dm-upgrade-remind` 换为 `.\dm-upgrade-remind.exe`。打开生成的 `review.md` 即可查看示例中两个构建的差异。
 
 ## 构建和运行
 

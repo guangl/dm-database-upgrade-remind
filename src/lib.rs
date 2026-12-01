@@ -2,6 +2,7 @@ mod catalog;
 mod completion;
 mod config;
 mod defaults;
+mod html;
 mod input;
 mod logging;
 mod manager;
@@ -82,7 +83,7 @@ enum Action {
         #[arg(long)]
         details: bool,
     },
-    /// 用四段短版本号或完整构建号比较两个版本，输出 Markdown 评审
+    /// 用四段短版本号或完整构建号比较两个版本，输出 HTML 或 Markdown 评审
     Compare {
         #[arg(conflicts_with = "low_version", add = ArgValueCompleter::new(completion::builds))]
         low: Option<String>,
@@ -97,7 +98,7 @@ enum Action {
 #[command(
     version,
     args_conflicts_with_subcommands = true,
-    about = "离线比对达梦版本默认值，可导入实例 CSV，输出 Markdown 升级评审报告"
+    about = "离线比对达梦版本默认值，可导入实例 CSV，输出 HTML 或 Markdown 升级评审报告"
 )]
 struct Args {
     #[command(subcommand)]
@@ -162,8 +163,9 @@ fn compare(
     low_number: &str,
     high_number: &str,
     instance_path: Option<&Path>,
+    html: bool,
     logger: &mut logging::Logger,
-) -> Result<String, Failure> {
+) -> Result<(String, String), Failure> {
     let (low_build, high_build) = releases::resolve_pair(low_number, high_number)?;
     let low_number = low_build.number();
     let high_number = high_build.number();
@@ -226,6 +228,7 @@ fn compare(
                 source,
                 data,
             }),
+        html,
     ))
 }
 
@@ -240,8 +243,22 @@ fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(
         .ok_or_else(|| Failure::Usage("缺少 --high-version 或配置项 high_version".into()))?;
     let started = Instant::now();
     logger.info(&format!("开始升级评审 {low} → {high}"))?;
-    let report = compare(low, high, settings.instance.as_deref(), logger)?;
+    let html = settings
+        .output
+        .as_deref()
+        .and_then(Path::extension)
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"));
+    let (report, summary) = compare(low, high, settings.instance.as_deref(), html, logger)?;
     output::write_report(settings.output.as_deref(), &report)?;
+    if let Some(path) = &settings.output
+        && io::stderr().is_terminal()
+    {
+        let _ = writeln!(
+            io::stderr().lock(),
+            "{summary}\n报告已保存到 {}",
+            path.display()
+        );
+    }
     let destination = settings
         .output
         .as_deref()

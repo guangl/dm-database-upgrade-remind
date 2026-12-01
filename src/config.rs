@@ -17,7 +17,7 @@ pub struct Settings {
     /// 源实例的 V$DM_INI 导出 CSV，- 表示标准输入
     #[arg(short, long)]
     pub instance: Option<PathBuf>,
-    /// Markdown 评审报告路径，- 表示标准输出
+    /// 评审报告路径，.html 或 .htm 生成离线网页，其他路径和标准输出（-）生成 Markdown
     #[arg(short, long)]
     pub output: Option<PathBuf>,
     /// 日志文件路径
