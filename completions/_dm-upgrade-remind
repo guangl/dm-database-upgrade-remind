@@ -1,0 +1,24 @@
+#compdef dm-upgrade-remind
+
+local -a versions
+case "$words[CURRENT-1]" in
+    --low-version|--high-version)
+        versions=("${(@f)$("${words[1]}" --list-versions)}")
+        compadd -- "${versions[@]}"
+        return
+        ;;
+esac
+_arguments \
+    '--low-version[低版本完整构建号]:版本:' \
+    '--high-version[高版本完整构建号]:版本:' \
+    '--instance[源实例 CSV]:文件:_files' \
+    '--output[Markdown 报告]:文件:_files' \
+    '--config[TOML 配置]:文件:_files' \
+    '--log-file[日志文件]:文件:_files' \
+    '--log-level[最低日志级别]:级别:(error info debug)' \
+    '--list-versions[列出内置版本]' \
+    '--install-data[安装参数库]' \
+    '--dameng-plugin-info[输出插件元数据]' \
+    '--completions[输出补全脚本]:shell:(bash zsh)' \
+    '{-h,--help}[显示帮助]' \
+    '{-V,--version}[显示程序版本]'

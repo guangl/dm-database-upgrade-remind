@@ -5,6 +5,8 @@
 ## 未发布
 
 - 增加 Linux ARM64（静态链接 musl）预编译包，随其他平台一起提供 SHA-256 校验。
+- 评审支持从管道读取实例 CSV、用 `--output -` 将报告送往下游。Unix 下游关闭时返回 `141`，缺少必填版本号时返回 `2`。
+- 新增 `--completions bash|zsh`，可补全命令选项、内置达梦构建号、日志级别和文件路径。
 
 ## [0.1.1](https://github.com/guangl/dm-upgrade-remind/releases/tag/v0.1.1) · 2026-12-01
 
