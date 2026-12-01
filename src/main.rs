@@ -2,6 +2,7 @@ mod catalog;
 mod config;
 mod input;
 mod logging;
+mod manager;
 mod output;
 mod report;
 
@@ -23,7 +24,10 @@ struct Args {
     /// 列出内置清单的完整版本号，每行一个
     #[arg(long, exclusive = true)]
     list_versions: bool,
-    /// 读取指定的 TOML 配置，默认查找当前目录的 dm-upgrade-remind.toml
+    /// 将内置 DuckDB 参数库安装到 dm-cli 数据目录，并显示安装路径
+    #[arg(long, exclusive = true)]
+    install_data: bool,
+    /// 指定 TOML 配置，默认依次查找当前目录、dm-cli 配置目录
     #[arg(long)]
     config: Option<PathBuf>,
     #[command(flatten)]
@@ -126,13 +130,16 @@ fn run(args: Args) -> Result<(), String> {
         return output::write_report(None, &list);
     }
 
-    let settings = config::resolve(args.settings, args.config.as_deref())?;
-    let config_path = args
-        .config
-        .as_deref()
-        .unwrap_or_else(|| Path::new(config::DEFAULT_CONFIG));
+    if args.install_data {
+        let path = manager::install_data()?;
+        return output::write_report(None, &format!("{}\n", path.display()));
+    }
+    let config_path = manager::review_config(args.config)?;
+    let settings = config::resolve(args.settings, config_path.as_deref())?;
     output::check_paths(
-        Some(config_path),
+        config_path
+            .as_deref()
+            .or(Some(Path::new(config::DEFAULT_CONFIG))),
         settings.instance.as_deref(),
         settings.output.as_deref(),
         settings.log_file.as_deref(),

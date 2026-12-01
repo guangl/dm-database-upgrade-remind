@@ -31,6 +31,18 @@ dm-cli show dm-upgrade-remind
 
 运行评审时直接调用 `./target/release/dm-upgrade-remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade dm-upgrade-remind` 升级。
 
+## dm-cli 目录
+
+使用支持 `config --path` 的管理器，可直接查找已安装的程序并部署 SQL 资料库。
+
+```sh
+plugin=$(dm-cli show dm-upgrade-remind --path)
+"$plugin" --install-data
+duckdb -readonly "$(dm-cli config --path data)/dm-upgrade-remind/versions.duckdb"
+```
+
+默认全局配置为 `~/.config/dm-cli/dm-upgrade-remind.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/dm-upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。显式部署遇到内容不同的已有文件时会提示冲突，以保留已有版本资料。
+
 ## 选择版本
 
 在项目目录运行以下命令，查看内置的完整版本号。
@@ -78,7 +90,7 @@ cp config.example.toml my-review.toml
 cargo run --locked -- --config my-review.toml --output review.md --log-file review.log
 ```
 
-未指定 `--config` 时，评审命令会读取当前目录中名为 `dm-upgrade-remind.toml` 的配置（如果存在）。命令行选项优先于同名配置项。配置文件内的相对路径以配置所在目录为起点，命令行提供的相对路径以当前目录为起点。`--list-versions` 可独立使用。
+未指定 `--config` 时，评审命令先查找当前目录的 `dm-upgrade-remind.toml`，再查找管理器配置目录中的同名文件。命令行选项优先于同名配置项。配置文件内的相对路径以配置所在目录为起点，命令行提供的相对路径以当前目录为起点。`--list-versions` 可独立使用。
 
 | 配置项 | 命令行选项 | 用途 |
 | --- | --- | --- |

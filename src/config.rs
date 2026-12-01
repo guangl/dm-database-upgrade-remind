@@ -1,7 +1,6 @@
 use crate::logging::Level;
 use serde::Deserialize;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_CONFIG: &str = "dm-upgrade-remind.toml";
@@ -29,14 +28,9 @@ pub struct Settings {
     pub log_level: Option<Level>,
 }
 
-fn read_settings(path: &Path, explicit: bool) -> Result<Settings, String> {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(err) if !explicit && err.kind() == ErrorKind::NotFound => {
-            return Ok(Settings::default());
-        }
-        Err(err) => return Err(format!("读取配置 {} 失败：{err}", path.display())),
-    };
+fn read_settings(path: &Path) -> Result<Settings, String> {
+    let text = fs::read_to_string(path)
+        .map_err(|err| format!("读取配置 {} 失败：{err}", path.display()))?;
     toml::from_str(&text).map_err(|err: toml::de::Error| {
         let line = err
             .span()
@@ -90,9 +84,8 @@ fn resolve_path(
 }
 
 pub fn resolve(cli: Settings, config: Option<&Path>) -> Result<Settings, String> {
-    let path = config.unwrap_or_else(|| Path::new(DEFAULT_CONFIG));
-    let file = read_settings(path, config.is_some())?;
-    let base = path.parent().unwrap_or(Path::new(""));
+    let file = config.map(read_settings).transpose()?.unwrap_or_default();
+    let base = config.and_then(Path::parent).unwrap_or(Path::new(""));
     Ok(Settings {
         low_version: version(cli.low_version, file.low_version, "low_version")?,
         high_version: version(cli.high_version, file.high_version, "high_version")?,
@@ -131,22 +124,16 @@ mod tests {
     }
 
     #[test]
-    fn only_implicit_missing_file_is_ignored() {
+    fn missing_explicit_config_is_an_error() {
         let dir = tempdir().unwrap();
         let missing = dir.path().join(DEFAULT_CONFIG);
-        assert!(
-            read_settings(&missing, false)
-                .unwrap()
-                .high_version
-                .is_none()
-        );
         assert!(
             resolve(Settings::default(), Some(&missing))
                 .err()
                 .unwrap()
                 .contains(DEFAULT_CONFIG)
         );
-        assert!(read_settings(dir.path(), false).is_err());
+        assert!(read_settings(dir.path()).is_err());
     }
 
     #[test]
