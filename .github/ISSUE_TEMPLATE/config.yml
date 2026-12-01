@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 私下报告安全问题
+    url: https://github.com/guangl/dm-upgrade-remind/blob/main/SECURITY.md
+    about: 查看维护者的私下联系方式。
