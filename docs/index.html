@@ -4,32 +4,42 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#18281f">
-  <meta name="description" content="达梦数据库升级参数评审工具使用手册：对比版本默认值、导入实例 CSV、使用 Unix 管道、读取退出码和启用 Shell 补全。">
+  <meta name="description" content="选择两个达梦数据库构建，逐项对照默认值、参数含义和来源，分享本次升级的配置差异。">
   <title>达梦数据库升级参数评审 · dm-upgrade-remind</title>
   <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/catalog.js"></script>
+  <script defer src="assets/compare.js"></script>
 </head>
 <body>
 <a class="skip" href="#manual">跳到使用手册</a>
 <header><div class="frame bar">
   <a class="brand" href="./"><span class="mark" aria-hidden="true">›_</span>dm-upgrade-remind</a>
-  <nav aria-label="项目链接"><a href="https://github.com/guangl/dm-upgrade-remind/releases">发行版本</a><a href="https://github.com/guangl/dm-upgrade-remind">GitHub ↗</a></nav>
+  <nav aria-label="项目链接"><a href="#manual">使用手册</a><a href="https://github.com/guangl/dm-upgrade-remind/releases">发行版本</a><a href="https://github.com/guangl/dm-upgrade-remind">GitHub ↗</a></nav>
 </div></header>
 <main>
-  <section class="hero" aria-labelledby="达梦数据库升级参数评审"><div class="frame hero-inner">
-    <div><h1 id="达梦数据库升级参数评审">达梦数据库<br><span>升级参数评审</span></h1>
-      <p>离线比对两个构建的参数默认值，生成可搜索的离线 HTML 评审报告，也支持 Markdown。导入实例 CSV 后，可逐项核对源实例与目标版本的差异。</p>
-      <div class="actions"><a class="primary" href="#生成第一份报告">生成第一份报告 ↓</a><a href="#pipes">查看管道用法 →</a></div>
-    </div>
-    <div class="terminal" aria-label="报告查询示例">
-      <div class="terminal-bar"><span><i></i> dm-upgrade-remind</span><span>review.html</span></div>
-      <div class="screen">
-        <p class="comment"># 8.1.4.80 Pack24 → 8.1.4.116 Pack6</p>
-        <p><b>$</b> ./upgrade-remind compare &#92;<br>&nbsp;&nbsp;8.1.4.80 8.1.4.116 -o review.html</p>
-        <p class="comment"># 在报告中搜索 CAST_DIGIT_MODE</p>
-        <p class="result">| CAST_DIGIT_MODE | 1 | 0 |</p>
+  <section class="compare" aria-labelledby="达梦数据库升级参数评审">
+    <div class="compare-head"><div class="frame">
+      <h1 id="达梦数据库升级参数评审">达梦升级参数对比</h1>
+      <p>选择两个构建，对照参数默认值与取值含义。</p>
+      <div class="builds">
+        <label>源构建<select id="from"></select><small id="from-platform"></small></label>
+        <label>目标构建<select id="to"></select><small id="to-platform"></small></label>
+      </div>
+    </div></div>
+    <div class="frame results">
+      <noscript>请启用 JavaScript 查看网页对比，或使用下方的离线命令。</noscript>
+      <p id="notice" role="status"></p>
+      <div id="comparison" hidden>
+        <div class="counts" id="counts" role="group" aria-label="差异类别"></div>
+        <div class="tools"><h2 id="group-title">参数差异</h2>
+          <input id="query" type="search" aria-label="搜索参数名或含义" placeholder="搜索参数名或含义">
+          <a id="permalink" href="#comparison">本次对比链接 ↗</a>
+        </div>
+        <p id="result-count" role="status"></p>
+        <div id="rows"></div>
       </div>
     </div>
-  </div></section>
+  </section>
   <div class="frame manual" id="manual">
     <nav class="contents" aria-label="使用手册目录"><strong>使用手册</strong>
       <a href="#生成第一份报告">安装与首次评审</a><a href="#collect">采集未收录的构建</a><a href="#instance">对照实例 CSV</a>
