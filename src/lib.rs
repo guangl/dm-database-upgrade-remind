@@ -12,7 +12,7 @@ mod report;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use clap_complete::engine::ArgValueCompleter;
 use std::fs::File;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -65,6 +65,9 @@ enum Action {
         /// CSV 路径，省略或使用 - 时读取标准输入
         #[arg(default_value = "-")]
         csv: PathBuf,
+        /// 核对源库采集统计，依次为参数总数、唯一参数名数和默认值为 NULL 的数量
+        #[arg(long, value_name = "TOTAL,UNIQUE,NULLS")]
+        source_counts: Option<defaults::Counts>,
     },
     /// 登记完整构建号
     Add {
@@ -72,7 +75,11 @@ enum Action {
         build: String,
     },
     /// 列出所有已知构建
-    List,
+    List {
+        /// 显示清单状态、参数数、平台和完整性（交互终端默认显示）
+        #[arg(long)]
+        details: bool,
+    },
     /// 对比两个构建并输出 Markdown 评审
     Compare {
         #[arg(conflicts_with = "low_version", add = ArgValueCompleter::new(completion::builds))]
@@ -154,18 +161,20 @@ fn compare(
     high_number: &str,
     instance_path: Option<&Path>,
     logger: &mut logging::Logger,
-) -> Result<String, String> {
-    if low_number == high_number {
-        return Err("低版本和高版本的版本号相同".into());
+) -> Result<String, Failure> {
+    let parse = |label, number: &str| {
+        releases::parse(number).map_err(|e| Failure::Usage(format!("{label} {number:?} 无效：{e}")))
+    };
+    let low_build = parse("源构建号", low_number)?;
+    let high_build = parse("目标构建号", high_number)?;
+    if low_build == high_build {
+        return Err(Failure::Runtime("低版本和高版本的版本号相同".into()));
     }
     let missing = |n: &str| format!("未收录版本 {n}。可用 --import-defaults 导入默认参数");
-    let high = defaults::find(high_number)?.ok_or_else(|| missing(high_number))?;
-    let low = defaults::find(low_number)?;
+    let high = defaults::find(&high_build)?.ok_or_else(|| missing(high_number))?;
+    let low = defaults::find(&low_build)?;
     if low.is_none() && instance_path.is_none() {
-        return Err(missing(low_number));
-    }
-    if releases::parse(low_number).ok() == releases::parse(high_number).ok() {
-        return Err("低版本和高版本的版本号相同".into());
+        return Err(missing(low_number).into());
     }
     let high_entries = high.entries();
     let low_entries = low.as_ref().map(defaults::Snapshot::entries);
@@ -196,11 +205,13 @@ fn compare(
             .zip(low_source.as_deref())
             .map(|(defaults, source)| report::Version {
                 number: low_number,
+                verified: low.as_ref().is_some_and(defaults::Snapshot::verified),
                 source,
                 defaults,
             }),
         report::Version {
             number: high_number,
+            verified: high.verified(),
             source: &high.source(),
             defaults: &high_entries,
         },
@@ -273,24 +284,29 @@ fn run(args: Args) -> Result<(), Failure> {
         let mut values = values.into_iter();
         Some(Action::Import {
             build: values.next().expect("clap requires BUILD and CSV"),
+            source_counts: None,
             csv: values.next().expect("clap requires BUILD and CSV").into(),
         })
     } else if let Some(build) = args.record_version {
         Some(Action::Add { build })
     } else if args.list_known_versions {
-        Some(Action::List)
+        Some(Action::List { details: false })
     } else {
         args.action
     };
     let review_options = match action {
-        Some(Action::Import { build, csv }) => {
+        Some(Action::Import {
+            build,
+            csv,
+            source_counts,
+        }) => {
             let build = releases::parse(&build).map_err(Failure::Usage)?;
             let message = if config::is_stream(&csv) {
-                defaults::import(&build, io::stdin().lock())?
+                defaults::import(&build, io::stdin().lock(), source_counts)?
             } else {
                 let file =
                     File::open(&csv).map_err(|err| format!("无法打开 {}：{err}", csv.display()))?;
-                defaults::import(&build, file)?
+                defaults::import(&build, file, source_counts)?
             };
             return output::write_report(None, &message);
         }
@@ -299,8 +315,9 @@ fn run(args: Args) -> Result<(), Failure> {
             let message = releases::record(&manager::plugin_data_dir()?, key, build.trim())?;
             return output::write_report(None, &message);
         }
-        Some(Action::List) => {
-            let list = releases::list(&manager::plugin_data_dir()?)?;
+        Some(Action::List { details }) => {
+            let details = details || (!args.list_known_versions && io::stdout().is_terminal());
+            let list = releases::list(&manager::plugin_data_dir()?, details)?;
             return output::write_report(None, &list);
         }
         Some(Action::Compare {

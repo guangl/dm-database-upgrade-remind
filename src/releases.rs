@@ -103,12 +103,43 @@ fn known<'a>(history: &'a str, imported: &'a [String]) -> Result<BTreeMap<Build,
     Ok(known)
 }
 
-pub fn list(dir: &Path) -> Result<String, String> {
+pub fn list(dir: &Path, details: bool) -> Result<String, String> {
     let history =
         read_history(dir).map_err(|e| format!("读取 {} 失败：{e}", dir.join(HISTORY).display()))?;
     let mut list = String::new();
-    for number in known(&history, &crate::defaults::local_numbers(dir)?)?.into_values() {
+    if details {
+        list.push_str("完整构建号\t清单状态\t参数数\t平台\t完整性\n");
+    }
+    for (build, number) in known(&history, &crate::defaults::local_numbers(dir)?)? {
         list.push_str(number);
+        if details {
+            use crate::defaults::{self, Snapshot};
+            use std::fmt::Write;
+            if let Ok(c) = crate::catalog::find(&build.number()) {
+                write!(
+                    list,
+                    "\t内置清单\t{}\t{}\t{}",
+                    c.defaults.len(),
+                    c.platform,
+                    defaults::CHECKED
+                )
+                .unwrap();
+            } else if let Some(Snapshot::Local(_, rows, verified)) = defaults::local(dir, &build)? {
+                write!(
+                    list,
+                    "\t已导入\t{}\t—\t{}",
+                    rows.len(),
+                    if verified {
+                        defaults::CHECKED
+                    } else {
+                        defaults::UNVERIFIED
+                    }
+                )
+                .unwrap();
+            } else {
+                list.push_str("\t仅登记 · 缺清单\t—\t—\t—");
+            }
+        }
         list.push('\n');
     }
     Ok(list)

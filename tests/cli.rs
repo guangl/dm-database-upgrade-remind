@@ -139,14 +139,14 @@ fn accepts_an_unlisted_source_with_an_export() {
     let (_, high) = listed_versions(&fixture);
     let report = success(fixture.run(&[
         "--low-version",
-        "unlisted-build",
+        "V8.1.4.70-Build(2025.06.01-123)ENT",
         "--high-version",
         &high,
         "--instance",
         "export.csv",
     ]));
     for entry in [
-        "unlisted-build",
+        "V8.1.4.70-Build(2025.06.01-123)ENT",
         "高版本默认参数清单",
         "实例 CSV 对照",
         "export.csv",
@@ -275,14 +275,15 @@ fn reports_verified_hwarm_pack24_to_pack6_changes() {
         "--high-version",
         "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6",
     ]));
-    let (added, rest) = output
-        .split_once("## 仅高版本有")
-        .unwrap()
-        .1
-        .split_once("## 仅低版本有")
-        .unwrap();
-    let (removed, rest) = rest.split_once("## 默认值不同").unwrap();
-    let (changed, unknown) = rest.split_once("## 默认值待核实").unwrap();
+    assert!(
+        output
+            .contains("默认值变化 2 项，仅目标清单有 19 项，仅源清单有 3 项，默认值待核实 42 项。")
+    );
+    let (_, details) = output.split_once("## 默认值不同").unwrap();
+    let (changed, rest) = details.split_once("## 仅目标清单有").unwrap();
+    let (added, rest) = rest.split_once("## 仅源清单有").unwrap();
+    let (removed, rest) = rest.split_once("## 默认值待核实").unwrap();
+    let (unknown, _) = rest.split_once("## 版本与来源").unwrap();
     let count_rows = |section: &str| {
         section
             .lines()
@@ -816,6 +817,64 @@ fn corrupt_manual_history_is_preserved() {
 }
 
 #[test]
+fn source_counts_gate_import_and_upgrade_existing_unverified_snapshots() {
+    let f = Fixture::new();
+    let (low, _) = listed_versions(&f);
+    let new = "V8.1.4.120-Build(2026.10.12-99)ENT";
+    let detail = || success(f.run(&["list", "--details"]));
+    let import = |counts: &str| f.run(&["import", new, "defaults.csv", "--source-counts", counts]);
+    f.write(
+        "defaults.csv",
+        "NAME,DEFAULT_VALUE\nTEST_NULL,\nCAST_DIGIT_MODE,0\n",
+    );
+    success(f.run(&["add", new]));
+    for counts in ["830,830,42", "2,1,1", "2,2,0"] {
+        fails(import(counts), "采集统计不匹配");
+        assert!(detail().contains(&format!("{new}\t仅登记 · 缺清单")));
+    }
+    for counts in ["2,2", "2,2,1,0", "2,?,1"] {
+        assert_eq!(import(counts).status.code(), Some(2));
+    }
+    let raw = success(f.run(&["import", new, "defaults.csv"]));
+    assert!(raw.contains("2 项默认参数（唯一参数名 2，NULL 1）"));
+    assert!(raw.contains("清单完整性未核实"));
+    let listing = detail();
+    assert!(listing.contains(&format!("{low}\t内置清单\t830\tHWarm")));
+    assert!(listing.contains(&format!("{new}\t已导入\t2\t—\t清单完整性未核实")));
+    let report = |a: &str, b: &str| success(f.run(&["compare", a, b]));
+    assert!(report(&low, new).contains("目标清单（2 项）：清单完整性未核实"));
+    assert!(report(new, &low).contains("源清单（2 项）：清单完整性未核实"));
+    assert!(success(import("2,2,1")).contains("已核对采集统计"));
+    assert!(success(import("2,2,1")).contains("已有相同清单"));
+    assert!(success(f.run(&["import", new, "defaults.csv"])).contains("已核对采集统计"));
+    fails(import("2,2,2"), "采集统计不匹配");
+    assert!(detail().contains(&format!("{new}\t已导入\t2\t—\t已核对采集统计")));
+    assert!(!report(&low, new).contains("清单完整性未核实"));
+}
+
+#[test]
+fn malformed_source_build_with_instance_preserves_previous_report() {
+    let f = Fixture::new();
+    let (_, high) = listed_versions(&f);
+    f.write("review.md", "previous");
+    let result = f.run(&[
+        "compare",
+        "typo",
+        &high,
+        "-i",
+        "export.csv",
+        "-o",
+        "review.md",
+    ]);
+    assert_eq!(result.status.code(), Some(2));
+    fails(result, "需要完整达梦构建号，例如");
+    assert_eq!(
+        fs::read_to_string(f.0.join("review.md")).unwrap(),
+        "previous"
+    );
+}
+
+#[test]
 fn imports_persistent_defaults_and_compares_both_directions() {
     let f = Fixture::new();
     let (low, _) = listed_versions(&f);
@@ -901,7 +960,9 @@ fn short_command_runs_the_full_import_and_review_workflow() {
         "default values.csv",
         "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,7\n",
     );
-    assert!(success(run(&["help", "import"])).contains("upgrade-remind import <BUILD> [CSV]"));
+    assert!(
+        success(run(&["help", "import"])).contains("upgrade-remind import [OPTIONS] <BUILD> [CSV]")
+    );
     assert!(success(run(&["add", new])).contains("新版"));
     assert!(success(run(&["import", new, "default values.csv"])).contains("1 项"));
     assert!(success(run(&["list"])).lines().any(|n| n == new));
