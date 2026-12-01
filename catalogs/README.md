@@ -104,3 +104,5 @@ cargo test --locked
 ```
 
 `rebuild` 根据版本登记和各版本的存档 CSV 生成 `catalogs/versions.duckdb`。新库通过校验后才会替换已有快照。日常核对直接运行只读的 `check`。它校验清单文件的 SHA-256，对照 `schema.sql` 检查表和宏，并逐条核对版本元数据及参数默认值。Rust CLI 构建时从同一份版本登记和 CSV 生成静态表，运行时无需安装 DuckDB。
+
+更新内置构建或参数说明后，运行 `python3 scripts/build_web_catalog.py` 同步网页数据，使用 `--check` 检查生成结果。
