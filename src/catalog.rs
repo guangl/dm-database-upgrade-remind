@@ -3,6 +3,7 @@
 pub struct Catalog {
     pub number: &'static str,
     pub source: &'static str,
+    pub platform: &'static str,
     pub defaults: &'static [(&'static str, Option<&'static str>)],
 }
 

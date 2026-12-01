@@ -8,6 +8,7 @@ type Entry<'a> = (&'a str, Option<&'a str>);
 pub struct Version<'a> {
     pub number: &'a str,
     pub source: &'a str,
+    pub verified: bool,
     pub defaults: &'a [Entry<'a>],
 }
 
@@ -122,10 +123,12 @@ fn compare(out: &mut String, mut low: &[Entry<'_>], mut high: &[Entry<'_>]) {
             .map(|&(name, value)| [name, value.unwrap_or("待核实")]),
     );
 
-    section(out, "仅高版本有", ["参数名", "高版本默认值"], &added);
-    section(out, "仅低版本有", ["参数名", "低版本默认值"], &removed);
+    writeln!(out, "\n## 评审摘要\n\n默认值变化 {} 项，仅目标清单有 {} 项，仅源清单有 {} 项，默认值待核实 {} 项。",
+        changed.len(), added.len(), removed.len(), unknown.len()).unwrap();
     let headers = ["参数名", "低版本默认值", "高版本默认值"];
     section(out, "默认值不同", headers, &changed);
+    section(out, "仅目标清单有", ["参数名", "高版本默认值"], &added);
+    section(out, "仅源清单有", ["参数名", "低版本默认值"], &removed);
     section(out, "默认值待核实", headers, &unknown);
 }
 
@@ -151,6 +154,24 @@ pub fn render(
     instance: Option<InstanceExport<'_>>,
 ) -> String {
     let mut out = String::from("# 达梦数据库升级参数评审\n");
+    for (label, version) in [("源", low.as_ref()), ("目标", Some(&high))] {
+        if let Some(version) = version
+            && !version.verified
+        {
+            writeln!(
+                out,
+                "\n> {label}清单（{} 项）：{}。单侧缺项可能来自漏导。",
+                version.defaults.len(),
+                crate::defaults::UNVERIFIED
+            )
+            .unwrap();
+        }
+    }
+    if let Some(low) = &low {
+        compare(&mut out, low.defaults, high.defaults);
+    } else {
+        out.push_str("\n## 评审摘要\n\n源构建缺少默认参数清单，本次仅提供实例对照。\n");
+    }
     let mut sources = Vec::with_capacity(3);
     if let Some(low) = &low {
         sources.push(["低版本默认参数清单", low.number, low.source]);
@@ -166,9 +187,6 @@ pub fn render(
         &sources,
     );
 
-    if let Some(low) = &low {
-        compare(&mut out, low.defaults, high.defaults);
-    }
     if let Some(export) = instance {
         out.push_str("\n## 实例 CSV 对照\n\n");
         if export.data.rows.is_empty() {
@@ -247,11 +265,13 @@ mod tests {
         let low = Version {
             number: "8.1.2.3",
             source: "old.csv",
+            verified: true,
             defaults: &old,
         };
         let high = Version {
             number: "8.9.0.1",
             source: "new.csv",
+            verified: true,
             defaults: &new,
         };
         let report = render(Some(low), high, None);
@@ -282,11 +302,13 @@ mod tests {
             Some(Version {
                 number: "v1",
                 source: "a",
+                verified: true,
                 defaults: &old,
             }),
             Version {
                 number: "v2",
                 source: "b",
+                verified: true,
                 defaults: &new,
             },
             Some(InstanceExport {
@@ -298,7 +320,7 @@ mod tests {
         let (comparison, instance) = report.split_once("## 实例 CSV 对照").unwrap();
         assert!(!comparison.contains("SAME"));
         assert!(!comparison.contains("EXTRA"));
-        assert!(comparison.contains("## 仅高版本有\n\n无。"));
+        assert!(comparison.contains("## 仅目标清单有\n\n无。"));
         assert!(comparison.contains("| P | 1 | 2 |"));
         assert!(comparison.contains("| 源实例 CSV | v1 | export.csv |"));
         assert!(instance.contains("| 参数名 | 实例 CSV · PARA_VALUE | 实例 CSV · SESS_VALUE | 低版本默认值 | 高版本默认值 |"));
@@ -319,6 +341,7 @@ mod tests {
             Version {
                 number: "v2",
                 source: "b",
+                verified: true,
                 defaults: &high,
             },
             Some(InstanceExport {
@@ -347,12 +370,18 @@ mod tests {
         let entries = [("A", None), ("B", Some("0"))];
         let expected = "| A | 待核实 |\n| B | 0 |\n";
         for (low, high, title) in [
-            (&[][..], &entries[..], "仅高版本有"),
-            (&entries[..], &[][..], "仅低版本有"),
+            (&[][..], &entries[..], "仅目标清单有"),
+            (&entries[..], &[][..], "仅源清单有"),
         ] {
             let mut out = String::new();
             compare(&mut out, low, high);
-            let relevant = out.split_once(title).unwrap().1.split("##").next().unwrap();
+            let relevant = out
+                .split_once(&format!("## {title}"))
+                .unwrap()
+                .1
+                .split("##")
+                .next()
+                .unwrap();
             assert!(relevant.contains(expected));
         }
     }

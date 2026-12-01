@@ -13,18 +13,25 @@ _dm_upgrade_remind() {
                 choices="$review --help -h"
                 [[ $current == -* ]] || mode=versions ;;
             import)
-                choices='--help -h'
-                if (( COMP_CWORD == 2 )); then
-                    [[ $current == -* ]] || mode=versions
-                else
-                    mode=files
+                choices='--source-counts --help -h'
+                if [[ $current != -* ]]; then
+                    mode=versions
+                    local i
+                    for ((i=2; i<COMP_CWORD; i++)); do
+                        case ${COMP_WORDS[i]} in
+                            --source-counts) ((i++)) ;;
+                            --source-counts=*|--) ;;
+                            *) mode=files ;;
+                        esac
+                    done
                 fi ;;
             add) choices='--help -h'; [[ $current == -* ]] || mode=versions ;;
-            list) choices='--help -h' ;;
+            list) choices='--details --help -h' ;;
             help) choices='import add list compare' ;;
         esac
     fi
     case "$previous" in
+        --source-counts) return 0 ;;
         --low-version|--high-version|--record-version|--import-defaults) mode=versions ;;
         -i|--instance|-o|--output|-c|--config|--log-file) mode=files ;;
         --log-level) mode=options; choices='error info debug' ;;

@@ -23,7 +23,8 @@ _dm_upgrade_complete() {
                 _arguments {-h,--help}'[显示帮助]' '1:构建号:_dm_upgrade_versions'
                 return ;;
             list)
-                _arguments {-h,--help}'[显示帮助]'
+                shift words; (( CURRENT-- ))
+                _arguments '--details[显示清单详情]' {-h,--help}'[显示帮助]'
                 return ;;
             help)
                 compadd -- import add list compare
@@ -34,7 +35,7 @@ _dm_upgrade_complete() {
                 return ;;
             import)
                 shift words; (( CURRENT-- ))
-                _arguments {-h,--help}'[显示帮助]' '1:构建号:_dm_upgrade_versions' '2:CSV:_files'
+                _arguments {-h,--help}'[显示帮助]' '1:构建号:_dm_upgrade_versions' '2:CSV:_files' '--source-counts[源库统计]:总数,唯一数,NULL数:'
                 return ;;
         esac
     fi

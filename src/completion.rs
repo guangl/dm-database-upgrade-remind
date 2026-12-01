@@ -4,7 +4,7 @@ use clap_complete::engine::{CompletionCandidate, complete};
 use std::ffi::{OsStr, OsString};
 
 pub fn builds(prefix: &OsStr) -> Vec<CompletionCandidate> {
-    let Ok(known) = manager::plugin_data_dir().and_then(|dir| releases::list(&dir)) else {
+    let Ok(known) = manager::plugin_data_dir().and_then(|dir| releases::list(&dir, false)) else {
         return Vec::new();
     };
     known

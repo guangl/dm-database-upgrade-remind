@@ -85,6 +85,7 @@ fn registry(directory: &Path) -> String {
             );
         }
         let version = &row[0];
+        let platform = &row[2];
         let source = &row[3];
         let snapshot = &row[6];
         assert!(
@@ -109,7 +110,7 @@ fn registry(directory: &Path) -> String {
         }
         writeln!(
             code,
-            "Catalog {{ number: {version:?}, source: {source:?}, defaults: &["
+            "Catalog {{ number: {version:?}, source: {source:?}, platform: {platform:?}, defaults: &["
         )
         .unwrap();
         append_defaults(&mut code, &directory.join(snapshot));
