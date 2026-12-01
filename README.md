@@ -19,9 +19,9 @@ upgrade-remind list
 upgrade-remind compare "$low" "$build" -o review.md
 ```
 
-仅登记版本时使用 `upgrade-remind add "$build"`。该程序可通过 `dm-cli install ./target/release/upgrade-remind` 注册为已有的 `dm-upgrade-remind` 插件。
+仅登记版本时使用 `upgrade-remind add "$build"`。该程序可通过支持命名空间的管理器执行 `dm-cli install ./target/release/upgrade-remind` 注册为`@guangl/upgrade-remind` 插件。
 
-安装到支持动态补全的 `dm` 宿主后，使用 `dm upgrade-remind` 即可通过宿主补全插件参数。[安装与启用](docs/cli.md#通过-dm-使用插件补全)
+插件标识采用 `@作者名/插件名`。本项目的标识是 `@guangl/upgrade-remind`，独立终端命令是 `upgrade-remind`。本机实测 `dm 0.4.1` 不接受带命名空间的插件名，该版本可直接运行独立命令。安装到支持命名空间与动态补全的 `dm` 宿主后，使用 `dm @guangl/upgrade-remind` 即可通过宿主补全插件参数。[安装与启用](docs/cli.md#通过-dm-使用插件补全)
 
 交互式 Shell 支持 Bash 和 Zsh，可在终端按 Tab 补全子命令、构建号和文件路径。[启用补全](docs/cli.md#bash-和-zsh-补全)
 
@@ -48,29 +48,29 @@ cargo build --release --locked
 
 ## 接入 dameng_cli
 
-在本项目目录构建后，使用插件管理器 `dm-cli` 安装和查看。插件 ID 为 `dm-upgrade-remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
+以下管理命令要求宿主支持带命名空间的 ID。插件 ID 为 `@guangl/upgrade-remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
 
 ```sh
 cargo build --release --locked
 dm-cli install ./target/release/dm-upgrade-remind
-dm-cli show dm-upgrade-remind
+dm-cli show @guangl/upgrade-remind
 ```
 
 如果管理器中已有旧 ID `dm_upgrade_remind`，请先安装并验证新 ID，再移除旧记录。具体命令见[旧插件迁移](docs/cli.md#迁移旧插件)。
 
-运行评审时直接调用 `./target/release/dm-upgrade-remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade dm-upgrade-remind` 升级。
+运行评审时直接调用 `./target/release/dm-upgrade-remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade @guangl/upgrade-remind` 升级。
 
 ## dm-cli 目录
 
 使用支持 `config --path` 的管理器，可直接查找已安装的程序并部署 SQL 资料库。
 
 ```sh
-plugin=$(dm-cli show dm-upgrade-remind --path)
+plugin=$(dm-cli show @guangl/upgrade-remind --path)
 "$plugin" --install-data
-duckdb -readonly "$(dm-cli config --path data)/dm-upgrade-remind/versions.duckdb"
+duckdb -readonly "$(dm-cli config --path data)/@guangl/upgrade-remind/versions.duckdb"
 ```
 
-默认全局配置为 `~/.config/dm-cli/dm-upgrade-remind.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/dm-upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。显式部署遇到内容不同的已有文件时会提示冲突，以保留已有版本资料。
+默认全局配置为 `~/.config/dm-cli/@guangl/upgrade-remind/config.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/@guangl/upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。显式部署遇到内容不同的已有文件时会提示冲突，以保留已有版本资料。
 
 ## 选择版本
 

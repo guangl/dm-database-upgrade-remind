@@ -30,7 +30,7 @@ def check(shell, args, setup, tool, managed=False):
             shutil.copy2(tool, package / "dm-upgrade-remind")
             shutil.copy2(Path(__file__).resolve().parents[1] / "dm-plugin.toml", package)
             subprocess.run(["dm", "install", str(package)], env=env, check=True, capture_output=True)
-            command = "dm upgrade-remind"
+            command = "dm @guangl/upgrade-remind"
         pid, fd = pty.fork()
         if pid == 0:
             os.chdir(tmp)
@@ -40,7 +40,7 @@ def check(shell, args, setup, tool, managed=False):
             script = [
                 setup,
                 f"{command} add 'V8.1.4.987-Build(2026.01.01-1)ENT Pack2'",
-                ("dm upgrade-r\t" if managed else "upgrade-remind ") + "imp\tV8.1.4.987\tdefa\t > imported",
+                ("dm @guangl/upgrade-r\t" if managed else "upgrade-remind ") + "imp\tV8.1.4.987\tdefa\t > imported",
                 f"{command} compare --conf\trev\t > report",
                 "exit",
             ]

@@ -4,7 +4,9 @@
 
 ## 未发布
 
-- 支持通过 `dm upgrade-remind` 使用宿主 Bash/Zsh 补全，可查询插件数据目录中的已知构建。
+- 插件正式标识统一为 `@guangl/upgrade-remind`，管理器需支持带作者命名空间的插件 ID。
+
+- 支持通过 `dm @guangl/upgrade-remind` 使用宿主 Bash/Zsh 补全，可查询插件数据目录中的已知构建。
 
 - Shell 支持范围为 Bash 和 Zsh，CI 用真实 Tab 键检查短命令、完整构建号与带空格的文件路径。
 

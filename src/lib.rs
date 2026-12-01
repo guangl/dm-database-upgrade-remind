@@ -250,7 +250,7 @@ fn run(args: Args) -> Result<(), Failure> {
     if args.dameng_plugin_info {
         let metadata = toml::toml! {
             api_version = 1
-            id = "dm-upgrade-remind"
+            id = (manager::PLUGIN_ID)
             name = "达梦数据库升级参数评审"
             description = (env!("CARGO_PKG_DESCRIPTION"))
             version = (env!("CARGO_PKG_VERSION"))

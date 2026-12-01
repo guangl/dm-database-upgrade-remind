@@ -58,7 +58,7 @@ jobs:
         run: |
           rustup run stable cargo build --locked --bin dm-upgrade-remind
           target/debug/dm-upgrade-remind --dameng-plugin-info |
-            python3 -c 'import sys, tomllib; sys.exit(tomllib.loads(sys.stdin.read())["id"] != "dm-upgrade-remind")'
+            python3 -c 'import sys, tomllib; sys.exit(tomllib.loads(sys.stdin.read())["id"] != "@guangl/upgrade-remind")'
       - run: rustup run stable cargo fmt --all --check
       - run: rustup run stable cargo clippy --locked --all-targets -- -D warnings
       - run: rustup run stable cargo install cargo-llvm-cov --version 0.8.7 --locked

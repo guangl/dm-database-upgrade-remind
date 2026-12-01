@@ -38,6 +38,8 @@ impl Fixture {
             .env("HOME", &self.0)
             .env("USERPROFILE", &self.0)
             .env("PATH", self.0.join("bin"))
+            .env_remove("DM_PLUGIN_DATA_DIR")
+            .env_remove("DM_PLUGIN_CONFIG_DIR")
             .env_remove("DAMENG_CLI_HOME")
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_DATA_HOME");
@@ -378,7 +380,7 @@ fn plugin_discovery_is_offline_and_independent_of_review_settings() {
     let response = success(fixture.run(&["--dameng-plugin-info"]));
     let metadata: toml::Table = toml::from_str(&response).unwrap();
     assert_eq!(metadata["api_version"].as_integer(), Some(1));
-    assert_eq!(metadata["id"].as_str(), Some("dm-upgrade-remind"));
+    assert_eq!(metadata["id"].as_str(), Some("@guangl/upgrade-remind"));
     assert_eq!(metadata["name"].as_str(), Some("达梦数据库升级参数评审"));
     assert_eq!(
         metadata["description"].as_str(),
@@ -474,7 +476,7 @@ fn explicit_manager_home_wins_and_regular_reviews_do_not_install_a_database() {
         success(run(args));
         assert!(!root.join("dm-upgrade-remind").exists());
     }
-    let expected = root.join("dm-upgrade-remind/versions.duckdb");
+    let expected = root.join("@guangl/upgrade-remind/versions.duckdb");
     let installed = success(run(&["--install-data"]));
     assert!(
         std::fs::canonicalize(installed.trim_end()).unwrap() == expected.canonicalize().unwrap()
@@ -498,7 +500,7 @@ fn installs_to_xdg_idempotently_without_overwriting_different_content() {
             .output()
             .unwrap()
     };
-    let db = xdg.join("dm-cli/data/dm-upgrade-remind/versions.duckdb");
+    let db = xdg.join("dm-cli/data/@guangl/upgrade-remind/versions.duckdb");
     for _ in 0..2 {
         let out = success(run(&["--install-data"]));
         assert_eq!(PathBuf::from(out.trim_end()), db);
@@ -540,7 +542,7 @@ fn empty_override_is_rejected_and_relative_xdg_uses_home_fallback() {
         PathBuf::from(out.trim_end()),
         fixture
             .0
-            .join(".local/share/dm-cli/data/dm-upgrade-remind/versions.duckdb")
+            .join(".local/share/dm-cli/data/@guangl/upgrade-remind/versions.duckdb")
     );
     fails(
         fixture
@@ -582,7 +584,7 @@ printf '%s\n' "$HOME/custom data""#,
     let path = success(fixture.run(&["--install-data"]));
     let expected = fixture
         .0
-        .join("custom data/dm-upgrade-remind/versions.duckdb");
+        .join("custom data/@guangl/upgrade-remind/versions.duckdb");
     assert_eq!(PathBuf::from(path.trim_end()), expected);
     assert!(expected.is_file());
     script("echo 'manager config invalid' >&2; exit 1");
@@ -613,7 +615,9 @@ fn concurrent_installers_publish_one_complete_snapshot() {
     for process in processes {
         success(process.wait_with_output().unwrap());
     }
-    let parent = fixture.0.join(".local/share/dm-cli/data/dm-upgrade-remind");
+    let parent = fixture
+        .0
+        .join(".local/share/dm-cli/data/@guangl/upgrade-remind");
     assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
     assert_eq!(
         fs::read(parent.join("versions.duckdb")).unwrap(),
@@ -951,6 +955,50 @@ fn dm_completion_uses_host_catalog_clap_options_and_working_directory() {
         manifest["version"].as_str(),
         Some(env!("CARGO_PKG_VERSION"))
     );
-    assert_eq!(manifest["name"].as_str(), Some("upgrade-remind"));
+    assert_eq!(manifest["name"].as_str(), Some("@guangl/upgrade-remind"));
     assert_eq!(manifest["completion"].as_bool(), Some(true));
+}
+
+#[test]
+fn scoped_directories_preserve_legacy_history_and_respect_host_config() {
+    let f = Fixture::new();
+    let run = |args: &[&str]| {
+        f.command()
+            .env("DAMENG_CLI_HOME", &f.0)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let legacy = f.0.join("dm-upgrade-remind");
+    fs::create_dir(&legacy).unwrap();
+    let build = "V8.1.4.120-Build(2026.01.01-123)ENT Pack2";
+    fs::write(legacy.join("manual-versions.txt"), format!("{build}\n")).unwrap();
+    assert!(success(run(&["list"])).lines().any(|line| line == build));
+    assert!(success(run(&["add", build])).contains("重复"));
+    let scoped = f.0.join("@guangl/upgrade-remind");
+    fs::create_dir_all(&scoped).unwrap();
+    fs::write(
+        scoped.join("config.toml"),
+        include_str!("../config.example.toml"),
+    )
+    .unwrap();
+    assert!(!success(run(&["list"])).lines().any(|line| line == build));
+    assert!(success(run(&["compare"])).contains("默认值不同"));
+    let config = f.0.join("host config");
+    fs::create_dir(&config).unwrap();
+    fs::write(
+        config.join("config.toml"),
+        include_str!("../config.example.toml"),
+    )
+    .unwrap();
+    assert!(
+        success(
+            f.command()
+                .env("DM_PLUGIN_CONFIG_DIR", &config)
+                .arg("compare")
+                .output()
+                .unwrap()
+        )
+        .contains("默认值不同")
+    );
 }

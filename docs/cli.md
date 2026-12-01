@@ -42,7 +42,7 @@ high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
 
 内置构建和过去手动登记的构建共同参与去重。首次遇到某个版别（如 ENT）会建立该版别的基线。同一版别内依次比较四段数字版本号、构建日期、构建流水号和 Pack 数字。省略 Pack 和显式 Pack0 分别记录。输入可带首尾空白，大小写及数字前导零不影响身份。高于该版别已知最高构建时显示新旧两个版本，低于最高的首次登记作为旧版补录，再次登记同一构建显示「重复」。
 
-`--list-known-versions` 按版别和版本升序列出所有已知构建。手动记录保存在 dm-cli 数据目录下的 `dm-upgrade-remind/manual-versions.txt`。`--list-versions` 只列随程序提供的参数清单。
+`--list-known-versions` 按版别和版本升序列出所有已知构建。手动记录保存在 dm-cli 数据目录下的 `@guangl/upgrade-remind/manual-versions.txt`。`--list-versions` 只列随程序提供的参数清单。
 
 ## 导入一个构建的默认参数
 
@@ -125,10 +125,10 @@ source <(upgrade-remind --completions zsh)
 | `--output FILE` | `output` | 可选。默认或指定 `-` 时将 Markdown 报告写到标准输出。指定文件时，整份报告写成后原子替换目标。 |
 | `--log-file FILE` | `log_file` | 可选。将日志追加到文件，默认写到标准错误。 |
 | `--log-level LEVEL` | `log_level` | 可选 `error`、`info`、`debug`。设置日志文件时默认为 `info`，其余情况下为 `error`。 |
-| `--config FILE` | — | 使用指定 TOML 文件。省略时优先读取当前目录的 `dm-upgrade-remind.toml`，其次读取 dm-cli 配置目录中的同名文件。 |
+| `--config FILE` | — | 使用指定 TOML 文件。省略时优先读取当前目录的 `dm-upgrade-remind.toml`，其次读取 dm-cli 配置目录中的配置文件。 |
 | `--completions SHELL` | — | 独立运行，向标准输出写出 `bash` 或 `zsh` 补全脚本。 |
 | `--list-versions` | — | 独立运行，向标准输出逐行写出内置的完整达梦版本号。 |
-| `--install-data` | — | 独立运行，将随程序发布的 DuckDB 快照部署至 dm-cli 数据目录下的 `dm-upgrade-remind/versions.duckdb`，输出最终路径。同内容可重复执行。 |
+| `--install-data` | — | 独立运行，将随程序发布的 DuckDB 快照部署至 dm-cli 数据目录下的 `@guangl/upgrade-remind/versions.duckdb`，输出最终路径。同内容可重复执行。 |
 | `--dameng-plugin-info` | — | 独立运行，向标准输出写出插件协议 v1 的 TOML 元数据，包括 ID、名称、描述和插件版本。 |
 | `-V`、`--version` | — | 显示程序版本。 |
 | `-h`、`--help` | — | 显示命令帮助。 |
@@ -144,7 +144,7 @@ TOML 顶层支持上表中的六个字段，取值均为字符串。命令行逐
   --log-file review.log --log-level debug
 ```
 
-要将配置作为当前目录的默认值，可在该目录放置 `dm-upgrade-remind.toml`。用户级配置可放入 `~/.config/dm-cli/dm-upgrade-remind.toml`，支持 `XDG_CONFIG_HOME` 及 `DAMENG_CLI_HOME`。示例中提供的两个版本号可直接运行。[完整配置示例](../config.example.toml)
+要将配置作为当前目录的默认值，可在该目录放置 `dm-upgrade-remind.toml`。用户级配置可放入 `~/.config/dm-cli/@guangl/upgrade-remind/config.toml`，支持 `XDG_CONFIG_HOME` 及 `DAMENG_CLI_HOME`。示例中提供的两个版本号可直接运行。[完整配置示例](../config.example.toml)
 
 | 退出码 | 含义 |
 | --- | --- |
@@ -157,7 +157,7 @@ TOML 顶层支持上表中的六个字段，取值均为字符串。命令行逐
 
 ## 通过 dm 使用插件补全
 
-对于支持 `completion-v1` 的 `dm` 宿主，在包含 `dm-plugin.toml` 与可执行文件 `dm-upgrade-remind` 的发行包目录执行 `dm install .`。源码构建可用以下命令准备同样的本地安装目录：
+以下宿主命令要求管理器同时支持 `@作者名/插件名` 和 `completion-v1`。已验证 `dm 0.4.1` 拒绝此命名格式，使用该版本时可运行独立命令 `upgrade-remind`。对于满足这两个条件的 `dm` 宿主，在包含 `dm-plugin.toml` 与可执行文件 `dm-upgrade-remind` 的发行包目录执行 `dm install .`。源码构建可用以下命令准备同样的本地安装目录：
 
 ```sh
 cargo build --release --locked --bin dm-upgrade-remind
@@ -166,18 +166,18 @@ cp dm-plugin.toml target/release/dm-upgrade-remind target/dm-plugin/
 dm install target/dm-plugin
 ```
 
-已加载宿主补全的终端安装后即可使用。Bash 加载 `eval "$(dm completions bash)"`，Zsh 在 `compinit` 之后执行 `source <(dm completions zsh)`。输入 `dm upgrade-r` 后按 Tab 选择插件，继续按 Tab 可补全插件的子命令、构建号、文件路径和选项值。可用 `dm complete -- upgrade-remind compare --log-level de` 检查候选，应输出 `debug`。
+已加载宿主补全的终端安装后即可使用。Bash 加载 `eval "$(dm completions bash)"`，Zsh 在 `compinit` 之后执行 `source <(dm completions zsh)`。输入 `dm @guangl/upgrade-r` 后按 Tab 选择插件，继续按 Tab 可补全插件的子命令、构建号、文件路径和选项值。可用 `dm complete -- @guangl/upgrade-remind compare --log-level de` 检查候选，应输出 `debug`。
 
 ## 通过 dm-cli 管理插件
 
-`dm-cli` 是独立的插件管理器。以下命令需已安装该管理器，可先用 `dm-cli install --help` 确认支持的来源。两种来源都登记同一个插件 ID `dm-upgrade-remind`。
+`dm-cli` 是独立的插件管理器。以下命令需已安装支持命名空间的管理器，可先用 `dm-cli install --help` 确认支持的来源。两种来源都登记同一个插件 ID `@guangl/upgrade-remind`。
 
 **本地可执行文件。** 从项目根目录构建并安装到管理器。日常评审可以直接使用构建出的程序。
 
 ```sh
 cargo build --release --locked
 dm-cli install ./target/release/dm-upgrade-remind
-dm-cli show dm-upgrade-remind
+dm-cli show @guangl/upgrade-remind
 ./target/release/dm-upgrade-remind --config config.example.toml --output review.md
 ```
 
@@ -186,7 +186,7 @@ dm-cli show dm-upgrade-remind
 ```sh
 repo='guangl/dm-upgrade-remind'
 dm-cli install --github "$repo" --package dm-upgrade-remind --bin dm-upgrade-remind
-dm-cli show dm-upgrade-remind
+dm-cli show @guangl/upgrade-remind
 ```
 
 要固定构建，在安装时加 `--rev`，将 `COMMIT_SHA` 替换为所需的完整提交号。以下命令将已登记的同 ID 插件替换为指定提交。
@@ -197,10 +197,10 @@ dm-cli install --github "$repo" --rev "$revision" \
   --package dm-upgrade-remind --bin dm-upgrade-remind --replace
 ```
 
-管理器将程序复制到自己的插件目录。`dm-cli show dm-upgrade-remind` 显示元数据及来源，`--path` 返回当前托管副本的路径。升级后重新查询即可找到新程序。
+管理器将程序复制到自己的插件目录。`dm-cli show @guangl/upgrade-remind` 显示元数据及来源，`--path` 返回当前托管副本的路径。升级后重新查询即可找到新程序。
 
 ```sh
-plugin=$(dm-cli show dm-upgrade-remind --path)
+plugin=$(dm-cli show @guangl/upgrade-remind --path)
 "$plugin" --list-versions
 "$plugin" --install-data
 ```
@@ -210,21 +210,23 @@ plugin=$(dm-cli show dm-upgrade-remind --path)
 ```sh
 dm-cli list
 dm-cli update
-dm-cli upgrade --dry-run dm-upgrade-remind
-dm-cli upgrade dm-upgrade-remind
+dm-cli upgrade --dry-run @guangl/upgrade-remind
+dm-cli upgrade @guangl/upgrade-remind
 ```
 
 `update` 刷新来源索引，`upgrade` 替换有更新的程序。本地来源需把同 ID、版本号更高的可执行文件放回原安装路径。GitHub 默认分支按远端提交变化更新。固定提交会跳过常规升级，要更换提交，使用新的 `--rev` 重新执行上面的 `install --replace`。
 
-卸载管理器登记的插件可运行 `dm-cli remove dm-upgrade-remind`。
+卸载管理器登记的插件可运行 `dm-cli remove @guangl/upgrade-remind`。
+
+新安装的独立命令使用管理器数据目录下的 `@guangl/upgrade-remind/`。已有的独立安装在新目录缺失时继续使用旧的 `dm-upgrade-remind/` 数据，旧版全局配置也可继续读取。由宿主启动时，以宿主提供的插件专属数据目录为准。
 
 ### 迁移旧插件
 
-旧版本的包名、可执行文件名和插件 ID 为 `dm_upgrade_remind`。管理器按 ID 跟踪升级，改名需手动迁移。先安装新 ID，确认能够评审后，再移除旧记录。
+历史宿主记录可能使用 `upgrade-remind`、`dm-upgrade-remind` 或 `dm_upgrade_remind`。升级宿主后，先将需保留的旧宿主插件数据备份，再按新 ID 安装；宿主分配的新数据目录须显式迁入原清单。管理器按 ID 跟踪升级，改名需手动迁移。先安装新 ID，确认能够评审后，再移除旧记录。
 
 ```sh
 dm-cli install --github guangl/dm-upgrade-remind --package dm-upgrade-remind --bin dm-upgrade-remind
-dm-cli show dm-upgrade-remind
+dm-cli show @guangl/upgrade-remind
 ```
 
 本地构建也可以用本节的本地安装命令。将已有脚本中的可执行文件名更新为 `dm-upgrade-remind`，运行一次评审验证结果。确认完成后执行 `dm-cli remove dm_upgrade_remind` 移除旧插件记录。Cargo 单独安装的旧包可用原安装目录对应的 `cargo uninstall dm_upgrade_remind` 或 `cargo uninstall --root DIR dm_upgrade_remind` 卸载。
