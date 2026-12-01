@@ -33,6 +33,15 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - name: Verify DuckDB catalog and SQL comparisons
+        shell: bash
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/catalog-venv"
+          source "$RUNNER_TEMP/catalog-venv/bin/activate"
+          python -m pip install duckdb==1.4.4 coverage==7.10.7
+          python catalogs/manage.py check
+          python -m coverage run --include='*/catalogs/manage.py' -m unittest discover -s tests -p 'test_catalog.py'
+          python -m coverage report --fail-under=95
       - name: Install Rust components
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy,llvm-tools-preview
       - name: Check CLI name and plugin ID

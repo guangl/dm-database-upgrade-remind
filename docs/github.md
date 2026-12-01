@@ -23,7 +23,7 @@ gh pr create --base main --fill
 gh pr checks --watch
 ```
 
-仓库中的 `.github/workflows/ci.yml` 在分支推送和 PR 时运行，支持在 Actions 页面手动运行。Linux、macOS 和 Windows 分别运行锁定依赖的测试。Linux 额外检查格式、Clippy 和行覆盖率，低于 95% 会失败。工作流可被标签发布复用。[GitHub 可复用工作流说明](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
+仓库中的 `.github/workflows/ci.yml` 在分支推送和 PR 时运行，支持在 Actions 页面手动运行。Linux、macOS 和 Windows 分别运行锁定依赖的测试。Linux 还核对 DuckDB 快照与来源 CSV、运行 SQL 回归测试，并检查格式、Clippy 和 Rust 行覆盖率。行覆盖率低于 95% 会失败。工作流可被标签发布复用。[GitHub 可复用工作流说明](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
 
 在装有 rustup 的开发机上可复现以下检查。
 
@@ -36,7 +36,9 @@ cargo test --locked --all-targets
 cargo llvm-cov --locked --all-targets --fail-under-lines 95 --summary-only
 ```
 
-增加内置达梦版本时，将清单 CSV 放入 `catalogs/`，在 `build.rs` 注册对应文件，在 `src/catalog.rs` 登记完整构建标识及来源，并更新来源文档和清单校验测试。构建脚本将 CSV 编译成按参数名排序的静态表，运行评审时可以顺序对齐两个版本的参数。发布插件新版本时，更新 `Cargo.toml` 的包版本并运行 `cargo check`，把相应的 `Cargo.lock` 变更纳入 PR。插件的 `--version` 和元数据均读取 Cargo 包版本，达梦数据库的版本号独立保存在内置清单中。
+增加达梦构建时，将存档 CSV、`catalogs/versions.csv` 的登记记录、采集依据与重建后的 `catalogs/versions.duckdb` 一起提交，保证 CLI 和 SQL 用户查询到同一批记录。PR 前运行快照校验、SQL 和 Rust 测试。[新增达梦构建的步骤](../catalogs/README.md#新增达梦构建)
+
+发布插件新版本时，更新 `Cargo.toml` 的包版本并运行 `cargo check`，把相应的 `Cargo.lock` 变更纳入 PR。插件的 `--version` 和元数据均读取 Cargo 包版本，达梦数据库的版本号独立保存在内置清单中。
 
 ## 发布版本
 

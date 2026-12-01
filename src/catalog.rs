@@ -6,18 +6,7 @@ pub struct Catalog {
     pub defaults: &'static [(&'static str, Option<&'static str>)],
 }
 
-pub const CATALOGS: &[Catalog] = &[
-    Catalog {
-        number: "V8.1.4.80-Build(2025.07.28-285229)ENT Pack24",
-        source: "HWarm kylin10_sp1 64 位企业版 8.1.4.80 pack24（20250729），V$DM_INI.DEFAULT_VALUE",
-        defaults: include!(concat!(env!("OUT_DIR"), "/8.1.4.80-pack24.rs")),
-    },
-    Catalog {
-        number: "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6",
-        source: "HWarm kylin10_sp1 64 位企业版 8.1.4.116 pack6（20250910），V$DM_INI.DEFAULT_VALUE",
-        defaults: include!(concat!(env!("OUT_DIR"), "/8.1.4.116-pack6.rs")),
-    },
-];
+pub const CATALOGS: &[Catalog] = include!(concat!(env!("OUT_DIR"), "/registry.rs"));
 
 pub fn find(number: &str) -> Result<&'static Catalog, String> {
     CATALOGS
@@ -27,25 +16,34 @@ pub fn find(number: &str) -> Result<&'static Catalog, String> {
 }
 
 #[cfg(test)]
+#[path = "../build.rs"]
+mod build_script;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn compiled_tables_preserve_each_source_record_in_name_order() {
-        for (catalog, source) in CATALOGS.iter().zip([
-            include_bytes!("../catalogs/8.1.4.80-pack24.csv").as_slice(),
-            include_bytes!("../catalogs/8.1.4.116-pack6.csv").as_slice(),
-        ]) {
-            let rows: std::collections::BTreeMap<_, _> = csv::Reader::from_reader(source)
-                .records()
-                .map(|record| {
-                    let record = record.unwrap();
-                    (
-                        record[0].to_owned(),
-                        (!record[1].is_empty()).then(|| record[1].to_owned()),
-                    )
-                })
-                .collect();
+    fn compiled_tables_preserve_every_indexed_source_in_order() {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("catalogs");
+        let mut index = csv::Reader::from_path(directory.join("versions.csv")).unwrap();
+        let records: Vec<_> = index.records().collect::<Result<_, _>>().unwrap();
+        assert_eq!(CATALOGS.len(), records.len());
+        for (catalog, record) in CATALOGS.iter().zip(records) {
+            assert_eq!(catalog.number, &record[0]);
+            assert_eq!(catalog.source, &record[3]);
+            let rows: std::collections::BTreeMap<_, _> =
+                csv::Reader::from_path(directory.join(&record[6]))
+                    .unwrap()
+                    .records()
+                    .map(|record| {
+                        let record = record.unwrap();
+                        (
+                            record[0].to_owned(),
+                            (!record[1].is_empty()).then(|| record[1].to_owned()),
+                        )
+                    })
+                    .collect();
             assert!(
                 rows.iter()
                     .map(|(k, v)| (k.as_str(), v.as_deref()))

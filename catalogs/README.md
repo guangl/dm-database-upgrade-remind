@@ -29,3 +29,72 @@ FROM V$DM_INI ORDER BY PARA_NAME;
 ```
 
 采集时对非 NULL 默认值按字节进行十六进制导出，再按 UTF-8 解码写入 CSV，避免命令行排版改变值。CSV 行数、唯一参数名数和 NULL 数均已与数据库查询核对。两份清单都没有长度为零的非 NULL 值，因此 CSV 空字段均对应原视图中的 SQL NULL，按「待核实」展示。清单按具体构建和平台使用。
+
+## 用 DuckDB 查询版本和参数
+
+[versions.duckdb](versions.duckdb) 是可以直接查询的快照。以下命令从项目根目录运行，在已安装 DuckDB 命令行工具的机器上以只读模式打开。也可以用 Python 连接，示例为 `duckdb.connect("catalogs/versions.duckdb", read_only=True)`。
+
+```sh
+duckdb -readonly catalogs/versions.duckdb
+```
+
+先列出版本并核实构建标识、平台和来源，再从 `version` 列复制完整版本号。查询特定参数的所有记录时，可以看到默认值是否为 SQL NULL。
+
+```sql
+SELECT version, build_id, platform, source FROM versions ORDER BY build_id;
+
+SELECT version, parameter_name, default_value
+FROM parameter_defaults
+WHERE parameter_name = 'CAST_DIGIT_MODE'
+ORDER BY version;
+```
+
+表宏 `compare_versions(低版本, 高版本)` 按参数名对齐两份清单，省略两侧已知且相同的值。以下查询选出默认值已变的参数。
+
+```sql
+SELECT parameter_name, low_default_value, high_default_value
+FROM compare_versions(
+    'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24',
+    'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
+)
+WHERE change_kind = '已变'
+ORDER BY parameter_name;
+```
+
+| parameter_name | low_default_value | high_default_value |
+| --- | --- | --- |
+| CAST_DIGIT_MODE | 1 | 0 |
+| CHAR_CHECK_INTEGRATED | 0 | 1 |
+
+去掉 `WHERE` 并选择 `change_kind` 列即可查看完整清单，也可以按类别计数。
+
+```sql
+SELECT change_kind, count(*) AS parameter_count
+FROM compare_versions(
+    'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24',
+    'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
+)
+GROUP BY change_kind
+ORDER BY change_kind;
+```
+
+这对构建有 3 项「仅低」、19 项「仅高」、2 项「已变」和 42 项「待核实」。「仅低」或「仅高」表示某侧缺少这个参数名，该侧值显示为 SQL NULL。「待核实」表示两侧都有此参数，但至少一侧的默认值为 SQL NULL。默认值以文本保存；字符串 `'0'` 是已知默认值。实例导出值不参与上述查询。
+
+## 新增达梦构建
+
+1. 使用对应的达梦发行包建库，在该构建上核实完整版本号、构建标识和默认值来源。用上文查询记录参数总数、唯一名称数和 SQL NULL 数。把平台、包名、采集条件和复核结果补入来源记录。
+2. 在本目录存放 UTF-8 编码的 CSV，表头为 `NAME,DEFAULT_VALUE`，每个参数只出现一次，名称使用大写英文字母、数字和下划线。保留值的原始文本。空字段表示 SQL NULL。若新构建含有非 NULL 的空字符串，先扩展存档编码以区分两者，再收录该构建。
+3. 在 [versions.csv](versions.csv) 增加一行。按现有表头记录完整版本号 `version`、构建标识 `build_id`、`platform` 和 `source`，以及达梦安装包文件名 `package`、清单文件名 `snapshot` 和二者各自的 SHA-256。可用 `shasum -a 256 文件名` 计算文件摘要。
+4. 在项目根目录用以下命令重建快照、校验数据库，再运行 SQL 和 Rust 测试。将存档 CSV、版本登记、采集记录及已校验的 DuckDB 快照一起提交。
+
+```sh
+python3.12 -m venv target/catalog-venv
+. target/catalog-venv/bin/activate
+python3 -m pip install duckdb==1.4.4
+python3 catalogs/manage.py rebuild
+python3 catalogs/manage.py check
+python3 -m unittest discover -s tests -p 'test_catalog.py'
+cargo test --locked
+```
+
+`rebuild` 根据版本登记和各版本的存档 CSV 生成 `catalogs/versions.duckdb`。新库通过校验后才会替换已有快照。日常核对直接运行只读的 `check`。它校验清单文件的 SHA-256，对照 `schema.sql` 检查表和宏，并逐条核对版本元数据及参数默认值。Rust CLI 构建时从同一份版本登记和 CSV 生成静态表，运行时无需安装 DuckDB。

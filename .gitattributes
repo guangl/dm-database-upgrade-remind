@@ -1,0 +1,2 @@
+catalogs/*.csv text eol=lf
+catalogs/*.duckdb binary

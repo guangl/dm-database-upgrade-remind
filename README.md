@@ -90,7 +90,9 @@ cargo run --locked -- --config my-review.toml --output review.md --log-file revi
 
 ## 内置清单的来源
 
-构建时，`build.rs` 将清单 CSV 转成按参数名排序的静态表并编入程序。评审时顺序对齐两侧清单，仅在提供实例 CSV 时读取外部参数数据。
+想用 SQL 选版本、查单个参数或汇总差异，可以直接打开仓库中的 [DuckDB 参数库](catalogs/versions.duckdb)。例如，比较下列两个构建时，`compare_versions` 会返回 19 项仅高版本有、3 项仅低版本有、2 项默认值已变和 42 项待核实。[查询示例与新增版本步骤](catalogs/README.md#用-duckdb-查询版本和参数)
+
+每个构建的存档 CSV 和 `catalogs/versions.csv` 是数据正本。DuckDB 文件保存已校验的查询快照。Rust 构建脚本从同一批记录生成按参数名排序的静态表，CLI 可离线独立运行。
 
 当前收录 HWarm 64 位企业版 8.1.4.80 Pack24（830 个参数）和 8.1.4.116 Pack6（846 个参数）。两个版本的完整构建标识、发行包校验值和采集记录见[内置清单来源](catalogs/README.md)。
 
