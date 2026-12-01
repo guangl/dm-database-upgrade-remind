@@ -58,7 +58,7 @@ upgrade-remind import --bundle defaults.dmbundle
 upgrade-remind list --details
 ```
 
-按提示输入密码。脚本查询实例版本、默认参数和采集统计，写成一个文件。可将该文件带到离线评审机执行导入。如果实例的版本信息不足以确认 Pack，在数据库服务器上使用同一安装目录的 `--dminit /path/to/dmdbms/bin/dminit` 复核。导入时会核对参数总数、唯一名称数和 SQL NULL 数。采集包能分别保存 SQL NULL 与非 NULL 的空字符串，后者在报告中显示为「（空字符串）」。[达梦 dmPython 接口说明](https://eco.dameng.com/document/dm/zh-cn/pm/dmpython-interface.html)
+按提示输入密码。脚本查询实例版本、默认参数和采集统计，写成一个文件。可将该文件带到离线评审机执行导入。如果实例的版本信息不足以确认 Pack，请在数据库服务器上运行脚本，并用 `--dminit /path/to/dmdbms/bin/dminit` 指向**运行中实例实际使用的安装目录**。此时 Pack 取自该程序的 HELP 横幅，单凭基础版本相同无法核对两套安装的 Pack。导入时会核对参数总数、唯一名称数和 SQL NULL 数。采集包能分别保存 SQL NULL 与非 NULL 的空字符串，后者在报告中显示为「（空字符串）」。[达梦 dmPython 接口说明](https://eco.dameng.com/document/dm/zh-cn/pm/dmpython-interface.html)
 
 ### 手工导入已有 CSV
 
