@@ -4,6 +4,9 @@
 
 ## 未发布
 
+## [0.1.0](https://github.com/guangl/dm-upgrade-remind/releases/tag/v0.1.0) · 2026-12-01
+
 - 支持离线比对两个达梦构建的默认参数，生成 Markdown 评审报告。提供源实例的 `V$DM_INI` CSV 时，可同时核对实例参数。
 - 收录 HWarm 64 位企业版 8.1.4.80 Pack24 和 8.1.4.116 Pack6 的参数清单，并提供 DuckDB 快照供 SQL 查询。
 - 统一可执行文件名、Cargo 包名和 dm-cli 插件 ID 为 `dm-upgrade-remind`。已有旧插件记录的用户可按[迁移说明](docs/cli.md#迁移旧插件)更新。
+- 支持从 dm-cli 配置目录加载全局配置，并通过 `--install-data` 将 DuckDB 快照部署至管理器的数据目录。
