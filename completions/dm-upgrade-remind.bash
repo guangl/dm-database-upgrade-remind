@@ -13,8 +13,14 @@ _dm_upgrade_remind() {
                 choices="$review --help -h"
                 [[ $current == -* ]] || mode=versions ;;
             import)
-                if (( COMP_CWORD == 2 )); then mode=versions; else mode=files; fi ;;
-            add|list) choices='--help -h' ;;
+                choices='--help -h'
+                if (( COMP_CWORD == 2 )); then
+                    [[ $current == -* ]] || mode=versions
+                else
+                    mode=files
+                fi ;;
+            add) choices='--help -h'; [[ $current == -* ]] || mode=versions ;;
+            list) choices='--help -h' ;;
             help) choices='import add list compare' ;;
         esac
     fi

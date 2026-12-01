@@ -1,0 +1,69 @@
+"""Exercise real Tab keystrokes in isolated interactive Bash and Zsh sessions."""
+import errno
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import signal
+import sys
+import tempfile
+import time
+
+
+def check(shell, args, setup, tool):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "defaults export.csv").write_text("NAME,DEFAULT_VALUE\nPARAM,1\n")
+        (root / "review config.toml").write_text(
+            'low_version="V8.1.4.80-Build(2025.07.28-285229)ENT Pack24"\n'
+            'high_version="V8.1.4.116-Build(2025.09.09-292243)ENT Pack6"\n'
+        )
+        env = dict(os.environ, HOME=tmp, ZDOTDIR=tmp, DAMENG_CLI_HOME=tmp,
+                   TERM="xterm", INPUTRC="/dev/null", PATH=str(tool.parent) + os.pathsep + os.environ["PATH"])
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.chdir(tmp)
+            os.execve(shutil.which(shell), [shell, *args], env)
+        try:
+            # The line editor expands each Tab before the shell parses the command.
+            script = [
+                setup,
+                "upgrade-remind add 'V8.1.4.987-Build(2026.01.01-1)ENT Pack2'",
+                "upgrade-remind imp\tV8.1.4.987\tdefa\t > imported",
+                "upgrade-remind compare --conf\trev\t > report",
+                "exit",
+            ]
+            os.write(fd, ("\n".join(script) + "\n").encode())
+            transcript = bytearray()
+            end = time.monotonic() + 12
+            while time.monotonic() < end:
+                if select.select([fd], [], [], end - time.monotonic())[0]:
+                    try:
+                        chunk = os.read(fd, 8192)
+                    except OSError as exc:
+                        if exc.errno != errno.EIO:
+                            raise
+                        break
+                    if not chunk:
+                        break
+                    transcript.extend(chunk)
+            for filename, expected in [("imported", "已导入"), ("report", "| CAST_DIGIT_MODE | 1 | 0 |")]:
+                file = root / filename
+                if not file.exists() or expected not in file.read_text():
+                    raise AssertionError(f"{shell} completion failed for {filename}: {transcript.decode(errors='replace')}")
+        finally:
+            os.close(fd)
+            if not os.waitpid(pid, os.WNOHANG)[0]:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                os.waitpid(pid, 0)
+
+
+if __name__ == "__main__":
+    exe = Path(sys.argv[1]).resolve()
+    check("bash", ["--noprofile", "--norc", "-i"], 'eval "$(upgrade-remind --completions bash)"', exe)
+    check("zsh", ["-f", "-i"], "autoload -Uz compinit && compinit -D; source <(upgrade-remind --completions zsh)", exe)
+    check("zsh", ["-f", "-i"], "mkdir funcs; upgrade-remind --completions zsh > funcs/_upgrade-remind; fpath=($PWD/funcs $fpath); autoload -Uz compinit && compinit -D", exe)

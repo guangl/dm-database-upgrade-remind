@@ -25,11 +25,15 @@ jobs:
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal
       - run: rustup run stable cargo test --locked --all-targets
-      - name: Verify shell pipelines and redirection
+      - name: Install Zsh if needed
+        if: runner.os == 'Linux'
+        run: command -v zsh || (sudo apt-get update && sudo apt-get install -y zsh)
+      - name: Verify Bash and Zsh pipelines and completions
         if: runner.os == 'Linux'
         run: |
-          dash tests/shell.sh ./target/debug/upgrade-remind
           bash tests/shell.sh ./target/debug/upgrade-remind
+          zsh tests/shell.sh ./target/debug/upgrade-remind
+          python3 tests/shell_completion.py ./target/debug/upgrade-remind
 
   quality:
     name: Format, lint and coverage

@@ -21,6 +21,8 @@ upgrade-remind compare "$low" "$build" -o review.md
 
 仅登记版本时使用 `upgrade-remind add "$build"`。该程序可通过 `dm-cli install ./target/release/upgrade-remind` 注册为已有的 `dm-upgrade-remind` 插件。
 
+交互式 Shell 支持 Bash 和 Zsh，可在终端按 Tab 补全子命令、构建号和文件路径。[启用补全](docs/cli.md#bash-和-zsh-补全)
+
 ## 首次使用
 
 从[最新发行版](https://github.com/guangl/dm-upgrade-remind/releases/latest)下载对应平台的压缩包，按[发行包校验步骤](docs/github.md#下载校验和使用)核对 SHA-256 后解压。在解压目录运行：

@@ -100,28 +100,20 @@ printf '%s\n' 'NAME,PARA_VALUE' 'CAST_DIGIT_MODE,0' |
 
 ## Bash 和 Zsh 补全
 
-把可执行文件放入 `PATH` 后，在 Bash 中保存并加载补全脚本。将最后一行加入 `~/.bashrc`，可在新会话中自动加载。
+项目支持 Bash 和 Zsh。将可执行文件放入 `PATH`，然后把对应的一行加入 shell 配置即可。Bash 使用 `~/.bashrc`：
 
 ```bash
-mkdir -p ~/.local/share/bash-completion/completions
-dm-upgrade-remind --completions bash > ~/.local/share/bash-completion/completions/dm-upgrade-remind
-source ~/.local/share/bash-completion/completions/dm-upgrade-remind
+eval "$(upgrade-remind --completions bash)"
 ```
 
-在 Zsh 中，将脚本保存为补全目录里的 `_dm-upgrade-remind`。
+Zsh 使用 `~/.zshrc`，在 `compinit` 初始化后加载：
 
 ```zsh
-mkdir -p ~/.zsh/completions
-dm-upgrade-remind --completions zsh > ~/.zsh/completions/_dm-upgrade-remind
+autoload -Uz compinit && compinit  # 已初始化补全时可省略
+source <(upgrade-remind --completions zsh)
 ```
 
-在 `~/.zshrc` 中将该目录加入 `fpath`，再初始化补全。如果已有 `compinit`，把 `fpath` 行放在它前面。新开终端后，输入 `dm-upgrade-remind --high-version V` 并按 Tab，即可选择完整构建号。
-
-```zsh
-fpath=(~/.zsh/completions $fpath)
-autoload -Uz compinit
-compinit
-```
+也可把 `upgrade-remind --completions zsh` 的输出保存为 `fpath` 下的 `_upgrade-remind`，再运行 `compinit`。两种 shell 均可补全子命令、构建号、CSV 和配置文件路径。例如键入 `upgrade-remind imp` 后按 Tab 可补全 `import`，再输入构建号前缀按 Tab 选择已知版本。
 
 ## 选项
 
