@@ -304,10 +304,9 @@ fn reports_verified_hwarm_pack24_to_pack6_changes() {
         "--high-version",
         "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6",
     ]));
-    assert!(
-        output
-            .contains("默认值变化 2 项，仅目标清单有 19 项，仅源清单有 3 项，默认值待核实 42 项。")
-    );
+    assert!(output.contains(
+        "默认值变化 2 项，仅目标清单有 19 项，仅源清单有 3 项，默认值待核实 42 项，全部为两侧缺值。"
+    ));
     let (_, details) = output.split_once("## 默认值不同").unwrap();
     let (changed, rest) = details.split_once("## 版本与来源").unwrap();
     let (_, rest) = rest.split_once("## 仅目标清单有").unwrap();
@@ -326,6 +325,8 @@ fn reports_verified_hwarm_pack24_to_pack6_changes() {
     assert_eq!(count_rows(added), 19);
     assert_eq!(count_rows(removed), 3);
     assert_eq!(count_rows(changed), 2);
+    assert!(unknown.starts_with(" · 两侧缺值\n"));
+    assert!(!unknown.contains("单侧缺值"));
     assert_eq!(count_rows(unknown), 42);
     assert!(changed.contains("| CAST_DIGIT_MODE | 1 | 0 |"));
     assert!(changed.contains("| CHAR_CHECK_INTEGRATED | 0 | 1 |"));

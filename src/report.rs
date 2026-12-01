@@ -93,7 +93,8 @@ fn compare(out: &mut String, mut low: &[Entry<'_>], mut high: &[Entry<'_>], sour
     let mut added = Vec::new();
     let mut removed = Vec::new();
     let mut changed = Vec::new();
-    let mut unknown = Vec::new();
+    let mut missing_one = Vec::new();
+    let mut missing_both = Vec::new();
 
     while let (Some((&(a, before), low_tail)), Some((&(b, after), high_tail))) =
         (low.split_first(), high.split_first())
@@ -111,7 +112,9 @@ fn compare(out: &mut String, mut low: &[Entry<'_>], mut high: &[Entry<'_>], sour
                 match (before, after) {
                     (Some(old), Some(new)) if old != new => changed.push([a, old, new]),
                     (Some(_), Some(_)) => {}
-                    _ => unknown.push([a, before.unwrap_or("待核实"), after.unwrap_or("待核实")]),
+                    (None, Some(value)) => missing_one.push([a, "待核实", value]),
+                    (Some(value), None) => missing_one.push([a, value, "待核实"]),
+                    (None, None) => missing_both.push([a]),
                 }
                 low = low_tail;
                 high = high_tail;
@@ -127,14 +130,28 @@ fn compare(out: &mut String, mut low: &[Entry<'_>], mut high: &[Entry<'_>], sour
             .map(|&(name, value)| [name, value.unwrap_or("待核实")]),
     );
 
-    writeln!(out, "\n## 评审摘要\n\n默认值变化 {} 项，仅目标清单有 {} 项，仅源清单有 {} 项，默认值待核实 {} 项。",
-        changed.len(), added.len(), removed.len(), unknown.len()).unwrap();
+    let unknown_detail = match (missing_one.len(), missing_both.len()) {
+        (0, 0) => String::new(),
+        (0, _) => "，全部为两侧缺值".into(),
+        (_, 0) => "，全部为单侧缺值".into(),
+        (one, both) => format!("，其中单侧缺值 {one} 项，两侧缺值 {both} 项"),
+    };
+    writeln!(out, "\n## 评审摘要\n\n默认值变化 {} 项，仅目标清单有 {} 项，仅源清单有 {} 项，默认值待核实 {} 项{unknown_detail}。",
+        changed.len(), added.len(), removed.len(), missing_one.len() + missing_both.len()).unwrap();
     let headers = ["参数名", "低版本默认值", "高版本默认值"];
     section(out, "默认值不同", headers, &changed);
     write_sources(out, sources);
     section(out, "仅目标清单有", ["参数名", "高版本默认值"], &added);
     section(out, "仅源清单有", ["参数名", "低版本默认值"], &removed);
-    section(out, "默认值待核实", headers, &unknown);
+    if missing_one.is_empty() && missing_both.is_empty() {
+        out.push_str("\n## 默认值待核实\n\n无。\n");
+    }
+    if !missing_one.is_empty() {
+        section(out, "默认值待核实 · 单侧缺值", headers, &missing_one);
+    }
+    if !missing_both.is_empty() {
+        section(out, "默认值待核实 · 两侧缺值", ["参数名"], &missing_both);
+    }
 }
 
 // Instance rows and catalogs are ordered by normalized parameter name. Advancing
@@ -280,9 +297,31 @@ mod tests {
         assert!(report.contains("| HIGH | 待核实 |"));
         assert!(report.contains("| CHANGE | 1 | 01 |"));
         assert!(report.contains("| LOW | 0 |"));
-        assert!(report.contains("| BOTH_UNKNOWN | 待核实 | 待核实 |\n| NEW_UNKNOWN | X | 待核实 |\n| OLD_UNKNOWN | 待核实 | X |"));
+        assert!(report.contains("默认值待核实 3 项，其中单侧缺值 2 项，两侧缺值 1 项。"));
+        let (_, unknown) = report.split_once("## 默认值待核实 · 单侧缺值").unwrap();
+        let (one, both) = unknown.split_once("## 默认值待核实 · 两侧缺值").unwrap();
+        assert!(one.contains("| NEW_UNKNOWN | X | 待核实 |\n| OLD_UNKNOWN | 待核实 | X |"));
+        assert_eq!(both.trim(), "| 参数名 |\n| --- |\n| BOTH_UNKNOWN |");
         assert!(!report.contains("SAME"));
         assert!(!report.contains("实例 CSV 对照"));
+    }
+
+    #[test]
+    fn reports_only_the_missing_value_groups_present() {
+        for (after, summary, heading) in [
+            (
+                None,
+                "默认值待核实 1 项，全部为单侧缺值。",
+                "## 默认值待核实 · 单侧缺值",
+            ),
+            (Some("1"), "默认值待核实 0 项。", "## 默认值待核实\n\n无。"),
+        ] {
+            let mut report = String::new();
+            compare(&mut report, &[("P", Some("1"))], &[("P", after)], &[]);
+            assert!(report.contains(summary));
+            assert!(report.contains(heading));
+            assert!(!report.contains("两侧缺值"));
+        }
     }
 
     #[test]
