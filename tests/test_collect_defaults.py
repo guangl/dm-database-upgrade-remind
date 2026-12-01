@@ -24,6 +24,11 @@ BUILD = "V8.1.3.140-Build(2024.05.27-229704)ENT"
 
 
 class CollectorTests(unittest.TestCase):
+    def test_redirected_help_is_utf8_with_a_western_code_page(self):
+        result = subprocess.run([sys.executable, SCRIPT, "--help"], capture_output=True,
+                                env=dict(os.environ, PYTHONIOENCODING="cp1252"), check=True)
+        self.assertIn("实例运行值", result.stdout.decode("utf-8"))
+
     def test_server_identity_and_verified_fallback(self):
         self.assertEqual(collector.server_build(*SERVER), BUILD + " Pack5")
         fields = (*SERVER[:2], SERVER[2].split()[0])
