@@ -130,6 +130,29 @@ CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或
 
 源、目标均可使用完整构建号，或使用能唯一匹配已知构建的四段短版本号。目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
 
+## 升级后验收
+
+```sh
+upgrade-remind compare --from before.dmbundle --to 8.1.4.116 --checklist plan.toml -o review.html
+# 在同一实例升级后用 collect_defaults.py --instance 生成 after.dmbundle
+upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md
+```
+
+升级待办出现在终端摘要和报告首页。它按运行值与文件值不一致、运行值偏离目标默认值、资料不全的顺序呈现。已对齐的项保留在明细里。只提供版本号时，待办列出已确认的默认值变化，并给出实例采集命令。特定业务用例建议适用于内置 HWarm 8.1.4.80 Pack24 与 8.1.4.116 Pack6 之间的比较，其余构建使用通用复核步骤。
+
+`--checklist` 创建 UTF-8 TOML 文件，已有文件会保留。以下为 DBA 在生成的 `[[checks]]` 条目中编辑的三个字段，其他字段保留原值。例中团队决定保留旧行为，并在业务回归后填写结果。
+
+```toml
+expected_run = "1"
+business_result = "通过"
+business_note = "订单金额过滤 SQL 在演练库返回的主键集合与基线一致"
+```
+
+- `expected_run` 填期望的 `PARA_VALUE`，按原文比较。留空表示待确认。已核实目标构建应无此参数时，可留空并添加 `expect_absent = true`，以完整采集包中无该名称作为验收条件。
+- `business_result` 可填「未要求」「待验证」「通过」「失败」。DBA 执行业务用例，在 `business_note` 记录预期、实测结果或证据位置。参数匹配与业务结论分别展示。
+- `verify` 先核对完整目标构建（含 Pack），再按清单列出符合预期、偏离预期、采集缺项及预期待确认。实例包包含构建号和参数；操作人需确认升级前后采集的是同一实例。验收范围为清单中的条目。
+- 验收报告为 Markdown，默认输出到标准输出。`-o FILE` 原子保存，`--from -` 支持从标准输入读取升级后实例包。
+
 ## Linux shell 脚本
 
 ```sh
@@ -176,6 +199,7 @@ source <(upgrade-remind --completions zsh)
 | --- | --- | --- |
 | `--low-version VERSION` | `low_version` | 手动指定源版本的短版本号或完整构建号。 |
 | `--high-version VERSION`、`--to VERSION` | `high_version` | 评审必填。指定已收录目标版本的短版本号或完整构建号。 |
+| `--checklist FILE` | `checklist` | 生成可编辑的验收清单，保留已有文件。 |
 | `--from BUNDLE` | `from` | 从实例包读取源版本与实例值，支持 `-`。与同层的 `low_version`、`instance` 互斥。 |
 | `--instance FILE` | `instance` | 可选。读取 `V$DM_INI` CSV 并附上实例对照表。`-` 表示标准输入。 |
 | `--output FILE` | `output` | 可选。终端默认显示摘要，重定向、管道或指定 `-` 时输出完整 Markdown。指定文件时，整份报告写成后原子替换目标。 |
@@ -205,7 +229,8 @@ TOML 顶层支持上表中的七个字段，取值均为字符串。命令行逐
 | 退出码 | 含义 |
 | --- | --- |
 | `0` | 评审或独立命令成功。报告中发现差异也返回 `0`。 |
-| `1` | 评审、配置或 I/O 失败，例如构建未收录、CSV 无效、文件路径冲突。 |
+| `3` | verify 已生成报告，仍有偏离、缺项、未确认预期或未通过的必需业务验证。 |
+| `1` | 评审、验收构建核对、配置或 I/O 失败，例如构建未收录、CSV 无效、文件路径冲突。 |
 | `2` | 用法错误，例如缺少评审必填的版本号、未知选项或无效的补全 shell。 |
 | `141` | Unix 上写 stdout 时下游已关闭管道（`128 + SIGPIPE` 的惯用状态码）。此时程序安静退出。 |
 

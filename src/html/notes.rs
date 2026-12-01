@@ -3,8 +3,7 @@ use crate::input::Instance;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-const PACK24: &str = "V8.1.4.80-Build(2025.07.28-285229)ENT Pack24";
-const PACK6: &str = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6";
+use crate::catalog::{PACK6, PACK24};
 const NOTES: &str = include_str!("../../catalogs/parameter-notes.tsv");
 const STORAGE: &str = "https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html";
 const INIT: &str = "https://eco.dameng.com/document/dm/zh-cn/pm/dminit-parameters.html";

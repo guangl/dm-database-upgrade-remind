@@ -14,6 +14,7 @@ fn escape(value: &str) -> String {
 impl Group {
     fn id(&self) -> &'static str {
         match self {
+            Self::Tasks => "tasks",
             Self::Changed => "changed",
             Self::Added => "added",
             Self::Removed => "removed",

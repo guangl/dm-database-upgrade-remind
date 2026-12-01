@@ -1,4 +1,5 @@
-mod instance;
+pub(crate) mod instance;
+use crate::checklist::Checklist;
 
 use std::cmp::Ordering;
 use std::fmt::Write;
@@ -63,6 +64,7 @@ fn append_cell(escaped: &mut String, value: &str) {
 }
 
 pub(super) enum Group {
+    Tasks,
     Changed,
     Added,
     Removed,
@@ -156,7 +158,7 @@ fn write_sources(out: &mut impl Writer, sources: &[[&str; 3]]) {
     );
 }
 
-fn default_label(value: Option<&str>) -> &str {
+pub(crate) fn default_label(value: Option<&str>) -> &str {
     match value {
         None => "待核实",
         Some("") => "（空字符串）",
@@ -233,7 +235,7 @@ fn write_changes(out: &mut impl Writer, changed: &[[&str; 3]], instance: Option<
 }
 
 // Keep imported values on a single terminal line, including CSV control characters.
-fn preview(value: &str) -> String {
+pub(crate) fn preview(value: &str) -> String {
     let mut chars = value.chars();
     let mut text: String = chars
         .by_ref()
@@ -252,6 +254,7 @@ fn compare(
     high_catalog: &[Entry<'_>],
     sources: &[[&str; 3]],
     instance: Option<&Instance>,
+    checklist: &Checklist,
 ) -> String {
     let (mut low, mut high) = (low_catalog, high_catalog);
     let mut added = Vec::new();
@@ -312,6 +315,7 @@ fn compare(
         "默认值变化 {changes} 项，仅目标清单有 {additions} 项，仅源清单有 {removals} 项，默认值待核实 {unknowns} 项{unknown_detail}。"
     );
     out.summary(&summary, Some(counts));
+    let tasks = checklist.show(out, instance.is_some());
     write_changes(out, &changed, instance);
     write_sources(out, sources);
     let instance_summary =
@@ -323,6 +327,9 @@ fn compare(
         ["参数名", "高版本默认值"],
         &added,
     );
+    if !added.is_empty() {
+        out.notice("仅目标清单有：结合目标构建说明，核对新增配置是否适用于本实例。");
+    }
     section(
         out,
         Group::Removed,
@@ -330,6 +337,9 @@ fn compare(
         ["参数名", "低版本默认值"],
         &removed,
     );
+    if !removed.is_empty() {
+        out.notice("仅源清单有：先核对两侧采集完整性，再查目标构建说明，确认是否改名或废弃。");
+    }
     if missing_one.is_empty() && missing_both.is_empty() {
         out.section(Group::Unknown, "默认值待核实", 0);
     }
@@ -351,16 +361,11 @@ fn compare(
             &missing_both,
         );
     }
-    let mut terminal = summary;
+    let mut terminal = format!("{tasks}\n{summary}");
     for [name, before, after] in changed.iter().take(5) {
-        let hint = match *name {
-            "CAST_DIGIT_MODE" => "用整型列与小数常量的比较查询核对结果。",
-            "CHAR_CHECK_INTEGRATED" => "用业务中的字符导入样本核对字符完整性检查结果。",
-            _ => "核对依赖此参数的业务用例。",
-        };
         write!(
             terminal,
-            "\n  {}  {} → {}  {hint}",
+            "\n  {}  {} → {}",
             preview(name),
             preview(default_label(Some(before))),
             preview(default_label(Some(after)))
@@ -388,24 +393,30 @@ pub fn render(
     high: Version<'_>,
     instance: Option<InstanceExport<'_>>,
     html: bool,
-) -> (String, String) {
+) -> (String, String, Checklist) {
+    let source = low
+        .as_ref()
+        .map(|v| v.number)
+        .or_else(|| instance.as_ref().map(|v| v.version))
+        .unwrap_or("待核实");
+    let checklist = Checklist::build(
+        source,
+        low.as_ref(),
+        &high,
+        instance.as_ref().map(|e| e.data),
+    );
     if html {
-        let source = low
-            .as_ref()
-            .map(|v| v.number)
-            .or_else(|| instance.as_ref().map(|v| v.version))
-            .unwrap_or("待核实");
         let mut page = crate::html::Page::new(
             source,
             high.number,
             instance.as_ref().map(|export| export.data),
         );
-        let summary = write_review(&mut page, low, high, instance);
-        (page.finish(), summary)
+        let summary = write_review(&mut page, low, high, instance, &checklist);
+        (page.finish(), summary, checklist)
     } else {
         let mut text = String::from("# 达梦数据库升级参数评审\n");
-        let summary = write_review(&mut text, low, high, instance);
-        (text, summary)
+        let summary = write_review(&mut text, low, high, instance, &checklist);
+        (text, summary, checklist)
     }
 }
 
@@ -414,6 +425,7 @@ fn write_review(
     low: Option<Version<'_>>,
     high: Version<'_>,
     instance: Option<InstanceExport<'_>>,
+    checklist: &Checklist,
 ) -> String {
     let source_number = low
         .as_ref()
@@ -449,12 +461,13 @@ fn write_review(
             high.defaults,
             &sources,
             instance.as_ref().map(|export| export.data),
+            checklist,
         )
     } else {
         let message = "源构建缺少默认参数清单，本次仅提供实例对照。";
         out.summary(message, None);
         write_sources(out, &sources);
-        let mut summary = message.to_owned();
+        let mut summary = format!("{}\n{message}", checklist.show(out, instance.is_some()));
         if let Some(export) = instance {
             write!(
                 summary,
@@ -473,6 +486,16 @@ fn write_review(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn empty_plan() -> Checklist {
+        let high = Version {
+            number: "target",
+            source: "test",
+            verified: true,
+            defaults: &[],
+        };
+        Checklist::build("source", None, &high, None)
+    }
 
     fn defaults<'a>(entries: &[Entry<'a>]) -> Vec<Entry<'a>> {
         let mut sorted = entries.to_vec();
@@ -542,7 +565,14 @@ mod tests {
             (Some("1"), "默认值待核实 0 项。", "## 默认值待核实\n\n无。"),
         ] {
             let mut report = String::new();
-            compare(&mut report, &[("P", Some("1"))], &[("P", after)], &[], None);
+            compare(
+                &mut report,
+                &[("P", Some("1"))],
+                &[("P", after)],
+                &[],
+                None,
+                &empty_plan(),
+            );
             assert!(report.contains(summary));
             assert!(report.contains(heading));
             assert!(!report.contains("两侧缺值"));
@@ -562,7 +592,7 @@ mod tests {
             ]
             .into(),
         };
-        let (report, _) = render(
+        let (report, _, _) = render(
             Some(Version {
                 number: "v1",
                 source: "a",
@@ -583,7 +613,8 @@ mod tests {
             }),
             false,
         );
-        let (comparison, instance) = report.split_once("## 实例 CSV 对照").unwrap();
+        let (_, details) = report.split_once("## 默认值不同").unwrap();
+        let (comparison, instance) = details.split_once("## 实例 CSV 对照").unwrap();
         assert!(!comparison.contains("SAME"));
         assert!(!comparison.contains("EXTRA"));
         assert!(report.contains("## 仅目标清单有\n\n无。"));
@@ -621,7 +652,7 @@ mod tests {
             columns: vec!["DEFAULT_VALUE".into()],
             rows: [("P".into(), vec!["5".into()])].into(),
         };
-        let (report, _) = render(
+        let (report, _, _) = render(
             None,
             Version {
                 number: "v2",
@@ -651,7 +682,7 @@ mod tests {
             (&entries[..], &[][..], "仅源清单有"),
         ] {
             let mut out = String::new();
-            compare(&mut out, low, high, &[], None);
+            compare(&mut out, low, high, &[], None, &empty_plan());
             let relevant = out
                 .split_once(&format!("## {title}"))
                 .unwrap()

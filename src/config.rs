@@ -23,6 +23,9 @@ pub struct Settings {
     /// 保存完整报告：.html 或 .htm 生成离线网页，其他路径和 - 生成 Markdown。终端默认显示摘要
     #[arg(short, long)]
     pub output: Option<PathBuf>,
+    /// 创建可编辑的 TOML 验收清单，已有文件会保留
+    #[arg(long, value_name = "FILE")]
+    pub checklist: Option<PathBuf>,
     /// 日志文件路径
     #[arg(long)]
     pub log_file: Option<PathBuf>,
@@ -82,7 +85,7 @@ fn resolve_path(
             if path.to_str().is_some_and(|s| s.trim().is_empty()) {
                 Err(format!("{key} 须为非空路径"))
             } else if from_cli
-                || (matches!(key, "instance" | "from" | "output") && is_stream(&path))
+                || (matches!(key, "instance" | "from" | "output" | "checklist") && is_stream(&path))
             {
                 Ok(path)
             } else {
@@ -110,6 +113,7 @@ pub fn resolve(cli: Settings, config: Option<&Path>) -> Result<Settings, String>
         high_version: version(cli.high_version, file.high_version, "high_version")?,
         instance: resolve_path(cli.instance, file.instance, base, "instance")?,
         output: resolve_path(cli.output, file.output, base, "output")?,
+        checklist: resolve_path(cli.checklist, file.checklist, base, "checklist")?,
         log_file: resolve_path(cli.log_file, file.log_file, base, "log_file")?,
         log_level: cli.log_level.or(file.log_level),
     })

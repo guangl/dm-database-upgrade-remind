@@ -1,4 +1,5 @@
 mod catalog;
+mod checklist;
 mod completion;
 mod config;
 mod defaults;
@@ -28,6 +29,7 @@ enum Shell {
 enum Failure {
     Usage(String),
     Runtime(String),
+    Incomplete,
     BrokenPipe,
 }
 
@@ -50,6 +52,7 @@ impl Failure {
         let (code, message) = match self {
             Self::Usage(message) => (2, message),
             Self::Runtime(message) => (1, message),
+            Self::Incomplete => return ExitCode::from(3),
             Self::BrokenPipe => return ExitCode::from(141),
         };
         let _ = writeln!(io::stderr().lock(), "{message}");
@@ -71,6 +74,18 @@ enum Action {
         /// 核对源库采集统计，依次为参数总数、唯一参数名数和默认值为 NULL 的数量
         #[arg(long, value_name = "TOTAL,UNIQUE,NULLS")]
         source_counts: Option<defaults::Counts>,
+    },
+    /// 使用升级后的实例包逐项核对验收清单，向标准输出写 Markdown
+    Verify {
+        /// compare --checklist 生成并由 DBA 填写的清单
+        #[arg(long)]
+        checklist: PathBuf,
+        /// 升级后的实例采集包，- 表示标准输入
+        #[arg(long)]
+        from: PathBuf,
+        /// 保存 Markdown 验收报告，默认写入标准输出
+        #[arg(short, long)]
+        output: Option<PathBuf>,
     },
     /// 登记完整构建号
     Add {
@@ -168,7 +183,7 @@ fn compare(
     instance: Option<report::InstanceExport<'_>>,
     html: bool,
     logger: &mut logging::Logger,
-) -> Result<(String, String), Failure> {
+) -> Result<(String, String, checklist::Checklist), Failure> {
     let (low_build, high_build) = releases::resolve_pair(low_number, high_number)?;
     let low_number = low_build.number();
     let high_number = high_build.number();
@@ -255,7 +270,7 @@ fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(
             path.to_string_lossy()
         }
     });
-    let (report, summary) = compare(
+    let (report, summary, checklist) = compare(
         &low,
         high,
         instance
@@ -294,6 +309,9 @@ fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(
         }
         path.map_or_else(|| "标准输出".to_owned(), |p| p.display().to_string())
     };
+    if let Some(plan_path) = &settings.checklist {
+        output::create_checklist(plan_path, &checklist.template()?)?;
+    }
     logger
         .info(&format!(
             "报告已写入{destination}，耗时 {} ms",
@@ -378,6 +396,26 @@ fn run(args: Args) -> Result<(), Failure> {
             };
             return output::write_report(None, &message);
         }
+        Some(Action::Verify {
+            checklist,
+            from,
+            output,
+        }) => {
+            let destination = output.as_deref().filter(|p| !config::is_stream(p));
+            output::check_paths(Some(&checklist), Some(&from), destination, None, None)?;
+            let plan_text = std::fs::read_to_string(&checklist)
+                .map_err(|e| format!("读取清单 {} 失败：{e}", checklist.display()))?;
+            let plan: checklist::Checklist =
+                toml::from_str(&plan_text).map_err(|e| format!("验收清单格式错误：{e}"))?;
+            let (build, data) = read_source(&from, input::instance_bundle)?;
+            let (report, complete) = plan.verify(&build, &data)?;
+            output::write_report(destination, &report)?;
+            return if complete {
+                Ok(())
+            } else {
+                Err(Failure::Incomplete)
+            };
+        }
         Some(Action::Add { build }) => {
             let key = releases::parse(&build).map_err(Failure::Usage)?;
             let message = releases::record(&manager::plugin_data_dir()?, key, build.trim())?;
@@ -417,7 +455,16 @@ fn run(args: Args) -> Result<(), Failure> {
         settings.from.as_deref().or(settings.instance.as_deref()),
         output_path,
         settings.log_file.as_deref(),
+        settings.checklist.as_deref(),
     )?;
+    if let Some(path) = settings.checklist.as_deref() {
+        if config::is_stream(path) {
+            return Err(Failure::Usage("--checklist 需要文件路径".into()));
+        }
+        if path.exists() {
+            return Err(format!("验收清单已存在：{}", path.display()).into());
+        }
+    }
     let mut logger = logging::Logger::open(settings.log_level, settings.log_file.as_deref())?;
     let result = review(&settings, &mut logger);
     if let Err(Failure::Runtime(error) | Failure::Usage(error)) = &result

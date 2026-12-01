@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 升级评审首页及终端摘要新增实例待办，附触发依据和演练建议。用 `compare --checklist plan.toml` 记录 DBA 期望值，升级后用 `verify --checklist plan.toml --from after.dmbundle` 核对构建与实际运行值，分别记录参数验收与业务回归结果。
+
 ## [0.1.2](https://github.com/guangl/dm-upgrade-remind/releases/tag/v0.1.2) · 2026-12-02
 
 ### 升级预检与报告

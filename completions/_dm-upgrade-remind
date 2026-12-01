@@ -7,6 +7,7 @@ _dm_upgrade_complete() {
         {-i,--instance}'[源实例 CSV]:文件:_files'
         {-o,--output}'[Markdown 报告]:文件:_files'
         '--low-version[低版本完整构建号]:版本:_dm_upgrade_versions'
+        '--checklist[验收清单]:文件:_files'
         '--from[源实例采集包]:文件:_files'
         '--to[目标版本]:版本:_dm_upgrade_versions'
         '--high-version[高版本完整构建号]:版本:_dm_upgrade_versions'
@@ -29,7 +30,11 @@ _dm_upgrade_complete() {
                 _arguments '--details[显示清单详情]' {-h,--help}'[显示帮助]'
                 return ;;
             help)
-                compadd -- import add list compare
+                compadd -- import add list compare verify
+                return ;;
+            verify)
+                shift words; (( CURRENT-- ))
+                _arguments '--from[升级后实例包]:文件:_files' '--checklist[验收清单]:文件:_files' {-o,--output}'[Markdown 报告]:文件:_files' {-h,--help}'[显示帮助]'
                 return ;;
             compare)
                 shift words; (( CURRENT-- ))
@@ -42,7 +47,7 @@ _dm_upgrade_complete() {
         esac
     fi
     _arguments \
-        '1:操作:(import add list compare help)' \
+        '1:操作:(import add list compare verify help)' \
         "${review_options[@]}" \
         '--list-versions[列出内置版本]' \
         '--import-defaults[导入默认参数清单]:完整构建号:_dm_upgrade_versions:CSV:_files' \

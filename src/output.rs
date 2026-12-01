@@ -77,8 +77,9 @@ pub fn check_paths(
     instance: Option<&Path>,
     output: Option<&Path>,
     log: Option<&Path>,
+    checklist: Option<&Path>,
 ) -> Result<(), String> {
-    if output.is_none() && log.is_none() {
+    if output.is_none() && log.is_none() && checklist.is_none() {
         return Ok(());
     }
     let stdin = instance
@@ -93,6 +94,7 @@ pub fn check_paths(
         ("实例 CSV", instance, false),
         ("报告", output, true),
         ("日志", log, true),
+        ("验收清单", checklist, true),
     ] {
         let Some(path) = path else { continue };
         // Pipes and devices can supply CSV data. Since every writable target
@@ -138,6 +140,18 @@ fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     Ok(())
 }
 
+pub fn create_checklist(path: &Path, text: &str) -> Result<(), String> {
+    let write = || -> io::Result<()> {
+        let destination = FilePath::resolve(path)?;
+        let mut file = NamedTempFile::new_in(destination.path.parent().unwrap())?;
+        file.write_all(text.as_bytes())?;
+        file.as_file().sync_all()?;
+        file.persist_noclobber(destination.path)?;
+        Ok(())
+    };
+    write().map_err(|e| format!("创建验收清单 {} 失败：{e}", path.display()))
+}
+
 pub fn write_report(path: Option<&Path>, text: &str) -> Result<(), crate::Failure> {
     match path {
         Some(path) => write_atomic(path, text).map_err(|err| {
@@ -176,14 +190,14 @@ mod tests {
         let output = dir.path().join("output");
         let log = dir.path().join("log");
         fs::write(&input, "source").unwrap();
-        check_paths(Some(&input), Some(&input), Some(&output), Some(&log)).unwrap();
+        check_paths(Some(&input), Some(&input), Some(&output), Some(&log), None).unwrap();
         for (config, instance, output, log) in [
             (Some(input.as_path()), None, Some(input.as_path()), None),
             (None, Some(input.as_path()), None, Some(input.as_path())),
             (None, None, Some(output.as_path()), Some(output.as_path())),
         ] {
             assert!(
-                check_paths(config, instance, output, log)
+                check_paths(config, instance, output, log, None)
                     .unwrap_err()
                     .contains("冲突")
             );
@@ -191,7 +205,7 @@ mod tests {
         let other = dir.path().join("sub");
         fs::create_dir(&other).unwrap();
         let alias = other.join("../output");
-        assert!(check_paths(None, None, Some(&output), Some(&alias)).is_err());
+        assert!(check_paths(None, None, Some(&output), Some(&alias), None).is_err());
         assert_eq!(fs::read_to_string(&input).unwrap(), "source");
     }
 
@@ -208,7 +222,7 @@ mod tests {
             PathBuf::new(),
         ] {
             assert!(
-                check_paths(None, None, None, Some(&path)).is_err(),
+                check_paths(None, None, None, Some(&path), None).is_err(),
                 "{path:?}"
             );
             assert!(
@@ -231,14 +245,14 @@ mod tests {
         fs::hard_link(&input, &alias).unwrap();
         symlink("input", &linked).unwrap();
         symlink("absent", &dangling).unwrap();
-        check_paths(None, Some(Path::new("/dev/null")), Some(&input), None).unwrap();
-        check_paths(Some(&dangling), None, None, None).unwrap();
+        check_paths(None, Some(Path::new("/dev/null")), Some(&input), None, None).unwrap();
+        check_paths(Some(&dangling), None, None, None, None).unwrap();
         for path in [&alias, &linked, &dangling] {
-            assert!(check_paths(Some(&input), None, None, Some(path)).is_err());
+            assert!(check_paths(Some(&input), None, None, Some(path), None).is_err());
         }
         assert!(write_report(Some(&dangling), "bad").is_err());
         assert!(!dir.path().join("absent").exists());
-        assert!(check_paths(None, None, Some(Path::new("/dev/null")), None).is_err());
+        assert!(check_paths(None, None, Some(Path::new("/dev/null")), None, None).is_err());
         write_report(Some(&linked), "after").unwrap();
         assert!(linked.is_symlink());
         assert_eq!(fs::read_to_string(input).unwrap(), "after");
@@ -251,6 +265,6 @@ mod tests {
         let dir = tempdir().unwrap();
         let a = dir.path().join("Report");
         let b = dir.path().join("report");
-        assert!(check_paths(None, None, Some(&a), Some(&b)).is_err());
+        assert!(check_paths(None, None, Some(&a), Some(&b), None).is_err());
     }
 }

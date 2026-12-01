@@ -1,3 +1,6 @@
+pub const PACK24: &str = "V8.1.4.80-Build(2025.07.28-285229)ENT Pack24";
+pub const PACK6: &str = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6";
+
 /// Each entry identifies one exact vendor build. The embedded snapshot is
 /// available even if the executable is copied away from the source tree.
 pub struct Catalog {

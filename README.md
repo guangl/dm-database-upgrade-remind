@@ -21,6 +21,21 @@
 
 终端会列出变化参数和验证建议。需要完整报告时，在命令末尾加 `-o review.html`。用浏览器打开 `review.html`，点击差异类别即可筛选，可输入参数名或中文用途查询。点击参数名可展开说明，查看取值含义和出处。整份报告可离线打开。Windows PowerShell 中使用 `.\upgrade-remind.exe`。需要 Markdown 时，将输出文件名改为 `review.md`。
 
+## 升级前确认，升级后验收
+
+在同一实例升级前后各采集一次。下列命令使用当前源码构建的 CLI。
+
+```sh
+python3 scripts/collect_defaults.py --instance --host db --user reader -o before.dmbundle
+upgrade-remind compare --from before.dmbundle --to 8.1.4.116 -o review.html --checklist plan.toml
+# 在 plan.toml 填写每项 expected_run，记录需要回归的业务用例。
+# 升级完成后执行
+python3 scripts/collect_defaults.py --instance --host db --user reader -o after.dmbundle
+upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md
+```
+
+报告首页按实例列出待办，运行值与文件值冲突的参数排在前面。验收采用 DBA 填写的期望运行值，可保留旧值。用例的验证结果单独记录。[清单字段、示例和退出码](docs/cli.md#升级后验收)
+
 ## upgrade-remind 短命令
 
 在仓库根目录执行 `cargo install --path . --locked --bin upgrade-remind`，随后即可比较内置版本。

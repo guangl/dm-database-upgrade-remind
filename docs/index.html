@@ -62,7 +62,10 @@ upgrade-remind import --bundle defaults.dmbundle</code></pre>
       <section aria-labelledby="instance"><h2 id="instance">检查源实例</h2>
         <p>在装有 dmPython 的机器上运行采集脚本，将主机名和只读账号替换为实际值。把生成的文件复制到评审机，只需指定目标版本。</p>
         <pre><code>python3 scripts/collect_defaults.py --instance --host db --user review_reader -o prod.dmbundle
-upgrade-remind compare --from prod.dmbundle --to 8.1.4.116 -o review.html</code></pre>
+upgrade-remind compare --from prod.dmbundle --to 8.1.4.116 -o review.html --checklist plan.toml</code></pre>
+        <p>在报告首页查看升级待办，在 plan.toml 中填写期望运行值。升级后采集同一实例，再核对构建和各项结果。</p>
+        <pre><code>python3 scripts/collect_defaults.py --instance --host db --user reader -o after.dmbundle
+upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md</code></pre>
         <p>报告优先列出运行值与文件值不同、运行值偏离目标默认值、缺少资料的参数。两项实例值均与目标默认值一致时，记录收在「与目标一致」里。例如实例的 <code>CAST_DIGIT_MODE</code> 运行值和文件值都是 0，仍能在版本差异表中看到默认值从 1 变为 0。</p>
         <p>已有 <code>V$DM_INI</code> 导出 CSV 时，可跳过采集，直接传入源版本和文件。</p>
         <pre><code>upgrade-remind compare 8.1.4.80 8.1.4.116 -i instance.csv -o review.html</code></pre>

@@ -5,20 +5,20 @@ use super::{
 use std::fmt::Write;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Priority {
+pub(crate) enum Priority {
     FileDiffers,
     TargetDiffers,
     Incomplete,
     Aligned,
 }
 
-pub(super) struct Finding {
-    priority: Priority,
-    pub(super) reason: String,
+pub(crate) struct Finding {
+    pub(crate) priority: Priority,
+    pub(crate) reason: String,
 }
 
 impl Finding {
-    fn new(run: Option<&str>, file: Option<&str>, target: Option<Option<&str>>) -> Self {
+    pub(crate) fn new(run: Option<&str>, file: Option<&str>, target: Option<Option<&str>>) -> Self {
         let mut reasons = Vec::new();
         let mut priority = Priority::Incomplete;
         let target_value = target.flatten();
@@ -52,7 +52,7 @@ impl Finding {
     }
 }
 
-fn lookup<'a>(entries: &[Entry<'a>], name: &str) -> Option<Option<&'a str>> {
+pub(crate) fn lookup<'a>(entries: &[Entry<'a>], name: &str) -> Option<Option<&'a str>> {
     entries
         .binary_search_by_key(&name, |e| e.0)
         .ok()
@@ -60,14 +60,11 @@ fn lookup<'a>(entries: &[Entry<'a>], name: &str) -> Option<Option<&'a str>> {
 }
 
 pub(super) fn assess(data: &Instance, fields: &[String], target: Option<Option<&str>>) -> Finding {
-    let value = |column| {
-        data.columns
-            .iter()
-            .position(|s| s.trim().eq_ignore_ascii_case(column))
-            .map(|i| fields[i].as_str())
-            .filter(|s| !s.is_empty())
-    };
-    Finding::new(value("PARA_VALUE"), value("FILE_VALUE"), target)
+    Finding::new(
+        data.value(fields, "PARA_VALUE"),
+        data.value(fields, "FILE_VALUE"),
+        target,
+    )
 }
 
 pub(super) fn review(

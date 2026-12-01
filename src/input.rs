@@ -8,6 +8,16 @@ pub struct Instance {
     pub rows: BTreeMap<String, Vec<String>>,
 }
 
+impl Instance {
+    pub fn value<'a>(&self, row: &'a [String], column: &str) -> Option<&'a str> {
+        self.columns
+            .iter()
+            .position(|c| c.trim().eq_ignore_ascii_case(column))
+            .map(|i| row[i].as_str())
+            .filter(|v| !v.is_empty())
+    }
+}
+
 pub fn bundle_line(input: &mut impl BufRead) -> Result<String, String> {
     let mut line = String::new();
     input

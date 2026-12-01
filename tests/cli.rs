@@ -1247,3 +1247,107 @@ fn html_review_uses_the_configured_suffix_and_escapes_instance_cells() {
     assert!(!page.contains("data-group=\"changed\""));
     assert!(page.contains("</details></td><td>&lt;&amp;value&gt;</td><td>待核实</td><td>0</td>"));
 }
+
+#[test]
+fn preflight_and_postupgrade_acceptance_follow_recorded_decisions() {
+    let f = Fixture::new();
+    let (low, high) = listed_versions(&f);
+    let bundle = |build: &str, rows: &str| {
+        format!(
+            "DM-UPGRADE-INSTANCE 1\n{build}\n{}\nNAME,PARA_VALUE,FILE_VALUE\n{rows}",
+            rows.lines().count()
+        )
+    };
+    f.write(
+        "before",
+        &bundle(
+            &low,
+            "CAST_DIGIT_MODE,1,0\nCHAR_CHECK_INTEGRATED,1,1\nRETIRED,9,9\n",
+        ),
+    );
+    let compare = [
+        "compare",
+        "--from",
+        "before",
+        "--to",
+        "8.1.4.116",
+        "--checklist",
+        "plan.toml",
+    ];
+    let review = success(f.run(&compare));
+    let tasks = review
+        .split_once("## 升级待办")
+        .unwrap()
+        .1
+        .split_once("## 默认值不同")
+        .unwrap()
+        .0;
+    assert!(
+        tasks.contains("运行值与文件值不同")
+            && tasks.contains("整型列")
+            && !tasks.contains("CHAR_CHECK_INTEGRATED")
+    );
+    let template = fs::read_to_string(f.0.join("plan.toml")).unwrap();
+    let mut plan: toml::Value = toml::from_str(&template).unwrap();
+    let verify = [
+        "verify",
+        "--checklist",
+        "plan.toml",
+        "--from",
+        "after",
+        "-o",
+        "accepted.md",
+    ];
+    f.write("after", &bundle(&low, "CAST_DIGIT_MODE,1,1"));
+    fails(f.run(&verify), "目标构建不符");
+    assert!(!f.0.join("accepted.md").exists());
+    f.write("after", &bundle(&high, "CAST_DIGIT_MODE,0,0"));
+    let result = || fs::read_to_string(f.0.join("accepted.md")).unwrap();
+    assert_eq!(f.run(&verify).status.code(), Some(3));
+    assert!(result().contains("预期待确认 1 项") && result().contains("采集缺项 1 项"));
+    let checks = plan["checks"].as_array_mut().unwrap();
+    checks[0]["expected_run"] = "1".into();
+    checks[0]["business_result"] = "失败".into();
+    checks[0]["business_note"] = "SQL | 演练".into();
+    checks[1]
+        .as_table_mut()
+        .unwrap()
+        .insert("expect_absent".into(), true.into());
+    let save = |v: &toml::Value| f.write("plan.toml", &toml::to_string(v).unwrap());
+    save(&plan);
+    assert_eq!(f.run(&verify).status.code(), Some(3));
+    assert!(result().contains("偏离预期 1 项") && result().contains("SQL &#124; 演练"));
+    f.write("after", &bundle(&high, "CAST_DIGIT_MODE,1,1"));
+    assert_eq!(f.run(&verify).status.code(), Some(3));
+    assert!(result().contains("符合预期 2 项") && result().contains("业务待验证或失败 1 项"));
+    plan["checks"][0]["business_result"] = "通过".into();
+    save(&plan);
+    success(f.run(&verify));
+    assert!(result().contains("符合预期 2 项"));
+    fails(f.run(&compare), "已存在");
+    fails(
+        f.run(&[
+            "verify",
+            "--checklist",
+            "plan.toml",
+            "--from",
+            "after",
+            "-o",
+            "plan.toml",
+        ]),
+        "路径冲突",
+    );
+    fails(
+        f.run(&[&compare[..5], &["--checklist", "alias", "-o", "alias"]].concat()),
+        "路径冲突",
+    );
+    plan["checks"][1]["expected_run"] = "0".into();
+    save(&plan);
+    fails(f.run(&verify), "同时要求");
+    plan["checks"][1]["name"] = "cast_digit_mode".into();
+    save(&plan);
+    fails(f.run(&verify), "重复");
+    plan["format"] = 2.into();
+    save(&plan);
+    fails(f.run(&verify), "格式版本");
+}
