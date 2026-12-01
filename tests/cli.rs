@@ -984,6 +984,50 @@ fn invalid_default_exports_leave_registered_build_without_a_snapshot() {
 }
 
 #[test]
+fn imports_lossless_bundles_and_rejects_inconsistent_metadata_without_writes() {
+    let f = Fixture::new();
+    let build = "V8.1.4.120-Build(2026.10.12-99)ENT Pack0";
+    let bundle = format!(
+        "DM-UPGRADE-DEFAULTS 1\n{build}\n3,3,1\nNAME,DEFAULT_VALUE,IS_NULL\nCAST_DIGIT_MODE,,0\nTEST_NULL,,1\nTEST_COMMA,\"a,b\",0\n"
+    );
+    let import = || f.run(&["import", "--bundle", "bundle"]);
+    for (from, to, error) in [
+        ("DEFAULTS 1", "DEFAULTS 2", "格式版本"),
+        ("3,3,1", "3,3,0", "采集统计不匹配"),
+        ("3,3,1", "bad", "统计格式"),
+        (build, "8.1.4.120", "完整达梦构建号"),
+        (",IS_NULL", ",OTHER", "三列"),
+        ("TEST_NULL,,1", "TEST_NULL,x,1", "IS_NULL"),
+        ("TEST_NULL,,1", "TEST_NULL,,2", "IS_NULL"),
+    ] {
+        f.write("bundle", &bundle.replace(from, to));
+        fails(import(), error);
+        assert!(!success(f.run(&["list"])).contains(build));
+    }
+    f.write("bundle", &bundle);
+    assert!(success(import()).contains("已核对采集统计"));
+    assert!(success(import()).contains("已有相同清单"));
+    let report = success(f.run(&["compare", "8.1.4.80", build]));
+    let changed = report
+        .split_once("## 默认值不同")
+        .unwrap()
+        .1
+        .split("##")
+        .next()
+        .unwrap();
+    assert!(changed.contains("| CAST_DIGIT_MODE | 1 |"));
+    assert!(report.contains("| TEST_NULL | 待核实 |"));
+    assert!(report.contains("| TEST_COMMA | a,b |"));
+    for args in [
+        vec!["import", "--bundle", "bundle", build],
+        vec!["import", "--bundle", "bundle", "--source-counts", "3,3,1"],
+        vec!["import"],
+    ] {
+        assert_eq!(f.run(&args).status.code(), Some(2));
+    }
+}
+
+#[test]
 fn short_command_runs_the_full_import_and_review_workflow() {
     let f = Fixture::new();
     let run = |args: &[&str]| {
@@ -1001,9 +1045,9 @@ fn short_command_runs_the_full_import_and_review_workflow() {
         "default values.csv",
         "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,7\n",
     );
-    assert!(
-        success(run(&["help", "import"])).contains("upgrade-remind import [OPTIONS] <BUILD> [CSV]")
-    );
+    let help = success(run(&["help", "import"]));
+    assert!(help.contains("upgrade-remind import [OPTIONS] [BUILD] [CSV]"));
+    assert!(help.contains("--bundle <FILE>"));
     assert!(success(run(&["add", new])).contains("新版"));
     assert!(success(run(&["import", new, "default values.csv"])).contains("1 项"));
     assert!(success(run(&["list"])).lines().any(|n| n == new));

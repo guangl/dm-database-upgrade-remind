@@ -58,13 +58,15 @@ impl Failure {
 
 #[derive(Subcommand)]
 enum Action {
-    /// 将默认参数 CSV 导入指定构建（- 表示标准输入）
+    /// 从采集文件导入，或为指定构建导入默认参数 CSV（- 表示标准输入）
     Import {
-        #[arg(add = ArgValueCompleter::new(completion::builds))]
-        build: String,
+        #[arg(required_unless_present = "bundle", add = ArgValueCompleter::new(completion::builds))]
+        build: Option<String>,
         /// CSV 路径，省略或使用 - 时读取标准输入
-        #[arg(default_value = "-")]
-        csv: PathBuf,
+        csv: Option<PathBuf>,
+        /// 直接读取 collect_defaults.py 生成的采集文件（- 表示标准输入）
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["build", "csv", "source_counts"])]
+        bundle: Option<PathBuf>,
         /// 核对源库采集统计，依次为参数总数、唯一参数名数和默认值为 NULL 的数量
         #[arg(long, value_name = "TOTAL,UNIQUE,NULLS")]
         source_counts: Option<defaults::Counts>,
@@ -285,9 +287,10 @@ fn run(args: Args) -> Result<(), Failure> {
     let action = if let Some(values) = args.import_defaults {
         let mut values = values.into_iter();
         Some(Action::Import {
-            build: values.next().expect("clap requires BUILD and CSV"),
+            build: values.next(),
+            bundle: None,
             source_counts: None,
-            csv: values.next().expect("clap requires BUILD and CSV").into(),
+            csv: values.next().map(PathBuf::from),
         })
     } else if let Some(build) = args.record_version {
         Some(Action::Add { build })
@@ -301,14 +304,29 @@ fn run(args: Args) -> Result<(), Failure> {
             build,
             csv,
             source_counts,
+            bundle,
         }) => {
-            let build = releases::parse(&build).map_err(Failure::Usage)?;
-            let message = if config::is_stream(&csv) {
-                defaults::import(&build, io::stdin().lock(), source_counts)?
+            let build = build
+                .as_deref()
+                .map(releases::parse)
+                .transpose()
+                .map_err(Failure::Usage)?;
+            let path = bundle
+                .as_deref()
+                .or(csv.as_deref())
+                .unwrap_or(Path::new("-"));
+            let input: Box<dyn io::Read> = if config::is_stream(path) {
+                Box::new(io::stdin().lock())
             } else {
-                let file =
-                    File::open(&csv).map_err(|err| format!("无法打开 {}：{err}", csv.display()))?;
-                defaults::import(&build, file, source_counts)?
+                Box::new(
+                    File::open(path)
+                        .map_err(|err| format!("无法打开 {}：{err}", path.display()))?,
+                )
+            };
+            let message = if let Some(build) = build {
+                defaults::import(&build, input, source_counts)?
+            } else {
+                defaults::import_bundle(input)?
             };
             return output::write_report(None, &message);
         }

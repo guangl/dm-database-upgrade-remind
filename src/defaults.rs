@@ -2,35 +2,77 @@ use crate::{catalog, input, manager, releases};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
-type Rows = BTreeMap<String, String>;
+type Rows = BTreeMap<String, Option<String>>;
 type Entries<'a> = Cow<'a, [(&'a str, Option<&'a str>)]>;
 
-fn parse(reader: impl Read) -> Result<Rows, String> {
+const BUNDLE_HEADER: &str = "DM-UPGRADE-DEFAULTS 1";
+
+fn parse(reader: impl Read, require_null_flag: bool) -> Result<Rows, String> {
     let data = input::instance(reader)?;
-    if data.columns.len() != 1 || !data.columns[0].trim().eq_ignore_ascii_case("DEFAULT_VALUE") {
+    let columns: Vec<_> = data
+        .columns
+        .iter()
+        .map(|name| name.trim().to_ascii_uppercase())
+        .collect();
+    let with_null_flag = columns == ["DEFAULT_VALUE", "IS_NULL"];
+    if require_null_flag && !with_null_flag {
+        return Err("采集文件需要 NAME、DEFAULT_VALUE、IS_NULL 三列".into());
+    }
+    if !with_null_flag && columns != ["DEFAULT_VALUE"] {
         return Err("默认参数 CSV 需要 NAME（或 PARA_NAME）和 DEFAULT_VALUE 两列".into());
     }
     data.rows
         .into_iter()
-        .map(|(name, mut values)| {
+        .map(|(name, fields)| {
             if !name
                 .bytes()
                 .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
             {
                 return Err(format!("无效的参数名 {name:?}"));
             }
-            Ok((name, values.pop().expect("exactly one default column")))
+            let mut fields = fields.into_iter();
+            let text = fields.next().expect("validated DEFAULT_VALUE column");
+            let value = match fields.next().as_deref() {
+                Some("0") => Some(text),
+                Some("1") if text.is_empty() => None,
+                None => (!text.is_empty()).then_some(text),
+                _ => {
+                    return Err(format!(
+                        "{name} 的 IS_NULL 必须为 0 或 1，且为 1 时默认值必须为空"
+                    ));
+                }
+            };
+            Ok((name, value))
         })
         .collect()
 }
 
 fn entries(rows: &Rows) -> impl Iterator<Item = (&str, Option<&str>)> {
     rows.iter()
-        .map(|(name, value)| (name.as_str(), (!value.is_empty()).then_some(value.as_str())))
+        .map(|(name, value)| (name.as_str(), value.as_deref()))
+}
+
+pub fn import_bundle(reader: impl Read) -> Result<String, String> {
+    let mut input = BufReader::new(reader);
+    let mut line = String::new();
+    let mut field = || -> Result<String, String> {
+        line.clear();
+        input
+            .read_line(&mut line)
+            .map_err(|e| format!("读取采集文件失败：{e}"))?;
+        Ok(line.trim_end_matches(['\n', '\r']).to_owned())
+    };
+    if field()?.trim_start_matches('\u{feff}') != BUNDLE_HEADER {
+        return Err("采集文件标识或格式版本不正确，请使用 collect_defaults.py 生成文件".into());
+    }
+    let build = releases::parse(&field()?)?;
+    let counts = field()?.parse::<Counts>()?;
+    let rows = parse(input, true)?;
+    store(&build, rows, Some(counts))
 }
 
 /// Source query counts in the order COUNT(*), COUNT(DISTINCT PARA_NAME), NULL defaults.
@@ -77,7 +119,7 @@ impl Counts {
         Self {
             total: rows.len(),
             unique: rows.len(),
-            nulls: rows.values().filter(|v| v.is_empty()).count(),
+            nulls: rows.values().filter(|v| v.is_none()).count(),
         }
     }
 
@@ -148,7 +190,7 @@ pub fn local(dir: &Path, build: &releases::Build) -> Result<Option<Snapshot>, St
     let path = path(dir, build);
     match File::open(&path) {
         Ok(file) => {
-            let rows = parse(file).map_err(|e| format!("{}：{e}", path.display()))?;
+            let rows = parse(file, false).map_err(|e| format!("{}：{e}", path.display()))?;
             let verified = checked_counts(&path, Counts::actual(&rows))?;
             Ok(Some(Snapshot::Local(path, rows, verified)))
         }
@@ -184,7 +226,10 @@ pub fn import(
     reader: impl Read,
     expected: Option<Counts>,
 ) -> Result<String, String> {
-    let rows = parse(reader)?;
+    store(build, parse(reader, false)?, expected)
+}
+
+fn store(build: &releases::Build, rows: Rows, expected: Option<Counts>) -> Result<String, String> {
     let number = build.number();
     let actual = Counts::actual(&rows);
     if let Some(counts) = expected {
@@ -215,10 +260,19 @@ pub fn import(
     let mut file = NamedTempFile::new_in(parent).map_err(fail)?;
     {
         let mut csv = csv::Writer::from_writer(file.as_file_mut());
-        csv.write_record(["NAME", "DEFAULT_VALUE"])
-            .map_err(|e| e.to_string())?;
+        // Keep the original two-column format where it represents every value.
+        let explicit_nulls = rows.values().any(|v| v.as_deref() == Some(""));
+        let mut header = vec!["NAME", "DEFAULT_VALUE"];
+        if explicit_nulls {
+            header.push("IS_NULL");
+        }
+        csv.write_record(header).map_err(|e| e.to_string())?;
         for (name, value) in &rows {
-            csv.write_record([name, value]).map_err(|e| e.to_string())?;
+            let mut row = vec![name.as_str(), value.as_deref().unwrap_or("")];
+            if explicit_nulls {
+                row.push(if value.is_none() { "1" } else { "0" });
+            }
+            csv.write_record(row).map_err(|e| e.to_string())?;
         }
         csv.flush().map_err(fail)?;
     }
@@ -226,7 +280,7 @@ pub fn import(
     let action = match file.persist_noclobber(&dest) {
         Ok(_) => "已导入",
         Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
-            if parse(File::open(&dest).map_err(fail)?)? != rows {
+            if parse(File::open(&dest).map_err(fail)?, false)? != rows {
                 return Err(conflict);
             }
             "已有相同清单"
