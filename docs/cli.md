@@ -1,6 +1,6 @@
 # dm-upgrade-remind 命令参考
 
-`dm-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时只需两个完整版本号，要核对源实例的现状时再提供一份 CSV。
+`dm-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时可使用四段短版本号或完整构建号，要核对源实例的现状时再提供一份 CSV。
 
 ## 日常命令
 
@@ -8,12 +8,12 @@
 upgrade-remind add "$build"
 upgrade-remind import "$build" defaults.csv
 upgrade-remind list
-upgrade-remind compare "$low" "$build" -o review.md
+upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md
 ```
 
-交互终端的 `list` 显示完整构建号、清单状态、参数数、已知平台及完整性。仅登记的构建需要先导入清单才能作为比较目标。重定向或管道中默认每行一个版本号，使用 `list --details` 可输出带表头的制表符分隔详情。
+交互终端的 `list` 显示完整构建号、清单状态、参数数、已知平台及完整性。已有清单的行标为「可比较」。仅登记的行给出带完整构建号的导入命令，将 defaults.csv 换为实际文件即可。重定向或管道中默认每行一个版本号，使用 `list --details` 可输出带表头的制表符分隔详情。
 
-导入 CSV 时会同时登记构建号。`upgrade-remind help import` 可查看该命令的参数。
+短版本号在内置、已导入和仅登记的构建中匹配四段数字。匹配多个构建时会列出全部候选，请指定完整构建号。报告始终记录完整构建号。登记和手工导入 CSV 时使用完整构建号。导入 CSV 时会同时登记构建号。`upgrade-remind help import` 可查看该命令的参数。
 
 ## 从两个版本开始
 
@@ -29,7 +29,7 @@ high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
 "$tool" --low-version "$low" --high-version "$high" --output review.md
 ```
 
-从 `--list-versions` 的输出中任选两个不同构建，按实际升级方向指定低、高版本。报告开头汇总默认值变化、仅目标清单有、仅源清单有及待核实的项数，接着列出默认值变化的参数。版本与来源表保留两个构建的出处。例如，上述版本的 `CAST_DIGIT_MODE` 默认值从 `1` 变为 `0`。单侧缺项仅表明该构建的清单没有这个名称，废弃或改名需另查发行说明。[内置清单采集记录](../catalogs/README.md)
+从 `--list-versions` 的输出中任选两个不同构建，按实际升级方向指定低、高版本。报告开头汇总默认值变化、仅目标清单有、仅源清单有及待核实的项数，接着列出默认值变化的参数。待核实项先列单侧缺值，并保留另一侧的已知值。两侧均缺值时只列参数名。版本与来源表保留两个构建的出处。例如，上述版本的 `CAST_DIGIT_MODE` 默认值从 `1` 变为 `0`。单侧缺项仅表明该构建的清单没有这个名称，废弃或改名需另查发行说明。[内置清单采集记录](../catalogs/README.md)
 
 要在 SQL 中筛选参数或汇总差异，可直接查询已发布的 DuckDB 快照。版本默认值和本命令使用同一批来源数据。[列出版本与 SQL 对照](../catalogs/README.md#用-duckdb-查询版本和参数)
 
@@ -47,6 +47,20 @@ high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
 `--list-known-versions` 按版别和版本升序列出所有已知构建。手动记录保存在 dm-cli 数据目录下的 `@guangl/upgrade-remind/manual-versions.txt`。`--list-versions` 只列随程序提供的参数清单。
 
 ## 导入一个构建的默认参数
+
+### 从实例直接采集
+
+在能连接源库、已安装达梦 dmPython 驱动的机器上运行发行包中的脚本。下面使用本机 5236 端口和示例只读账号 `review_reader`，请换为实际连接信息。
+
+```sh
+python3 scripts/collect_defaults.py --host localhost --port 5236 --user review_reader -o defaults.dmbundle
+upgrade-remind import --bundle defaults.dmbundle
+upgrade-remind list --details
+```
+
+按提示输入密码。脚本查询实例版本、默认参数和采集统计，写成一个文件。可将该文件带到离线评审机执行导入。如果实例的版本信息不足以确认 Pack，请在数据库服务器上运行脚本，并用 `--dminit /path/to/dmdbms/bin/dminit` 指向**运行中实例实际使用的安装目录**。此时 Pack 取自该程序的 HELP 横幅，单凭基础版本相同无法核对两套安装的 Pack。导入时会核对参数总数、唯一名称数和 SQL NULL 数。采集包能分别保存 SQL NULL 与非 NULL 的空字符串，后者在报告中显示为「（空字符串）」。[达梦 dmPython 接口说明](https://eco.dameng.com/document/dm/zh-cn/pm/dmpython-interface.html)
+
+### 手工导入已有 CSV
 
 在对应构建的实例核对 `SELECT * FROM V$VERSION`，并将下列查询的全部结果导出为带表头的 UTF-8 CSV。保留字符串原值，SQL NULL 导出为空字段，报告将其显示为「待核实」。此 CSV 格式将空字符串也视为待核实。
 
@@ -85,7 +99,7 @@ upgrade-remind list --details
 
 ## 对照源实例
 
-以下命令用一条示例数据模拟实例已将 `CAST_DIGIT_MODE` 设为 `0`。这个值等于目标默认值，报告仍会在版本差异中列出 `1 → 0`，并在实例表中保留两个导出字段。实际评审时把 `--instance` 指向真实的导出文件。
+以下命令用一条示例数据模拟实例已将 `CAST_DIGIT_MODE` 设为 `0`。这个值等于目标默认值，报告仍会在版本差异中列出 `1 → 0`，同一行还会显示实例导出的两个字段。实际评审时把 `--instance` 指向真实的导出文件。
 
 ```sh
 printf '%s\n' 'PARA_NAME,PARA_VALUE,FILE_VALUE' 'CAST_DIGIT_MODE,0,0' > example-instance.csv
@@ -93,9 +107,17 @@ printf '%s\n' 'PARA_NAME,PARA_VALUE,FILE_VALUE' 'CAST_DIGIT_MODE,0,0' > example-
   --instance example-instance.csv --output instance-review.md
 ```
 
+上述示例在「默认值不同」中显示以下一行。
+
+| 参数名 | 低版本默认值 | 高版本默认值 | 实例 CSV · PARA_VALUE | 实例 CSV · FILE_VALUE |
+| --- | --- | --- | --- | --- |
+| CAST_DIGIT_MODE | 1 | 0 | 0 | 0 |
+
+如果实例 CSV 缺少某个变化参数，同一行会显示「实例未导出此参数」。报告末尾的实例对照表仍涵盖全部导出行。
+
 CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或 `NAME`）和至少一个其他字段，并至少有一行数据。表头和参数名去除首尾空白后，按 ASCII 大小写不敏感匹配。列名和参数名均须唯一。导出值保留原列名与顺序，含逗号、引号或换行的字段按 CSV 规则加引号。报告中的「（空字段）」表示实例导出单元格为空，「清单无此项」表示在对应版本清单中没有该参数名，「待核实」表示无法确认版本默认值。
 
-源、目标都须使用完整构建号，工具会在生成报告前校验格式。目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
+源、目标均可使用完整构建号，或使用能唯一匹配已知构建的四段短版本号。目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
 
 ## Linux shell 脚本
 
@@ -141,8 +163,8 @@ source <(upgrade-remind --completions zsh)
 
 | 命令行 | TOML 字段 | 用法和默认行为 |
 | --- | --- | --- |
-| `--low-version VERSION` | `low_version` | 评审必填。指定低版本或源实例的完整版本号。 |
-| `--high-version VERSION` | `high_version` | 评审必填。指定已收录的目标高版本完整版本号。 |
+| `--low-version VERSION` | `low_version` | 评审必填。指定源版本的短版本号或完整构建号。 |
+| `--high-version VERSION` | `high_version` | 评审必填。指定已收录目标版本的短版本号或完整构建号。 |
 | `--instance FILE` | `instance` | 可选。读取 `V$DM_INI` CSV 并附上实例对照表。`-` 表示标准输入。 |
 | `--output FILE` | `output` | 可选。默认或指定 `-` 时将 Markdown 报告写到标准输出。指定文件时，整份报告写成后原子替换目标。 |
 | `--log-file FILE` | `log_file` | 可选。将日志追加到文件，默认写到标准错误。 |

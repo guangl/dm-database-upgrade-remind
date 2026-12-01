@@ -8,10 +8,10 @@ pub const DEFAULT_CONFIG: &str = "dm-upgrade-remind.toml";
 #[derive(Default, Deserialize, clap::Args)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// 低版本或源实例的完整版本号
+    /// 源版本的四段短版本号或完整构建号
     #[arg(long, add = clap_complete::engine::ArgValueCompleter::new(crate::completion::builds))]
     pub low_version: Option<String>,
-    /// 目标高版本的完整版本号
+    /// 目标版本的四段短版本号或完整构建号
     #[arg(long, add = clap_complete::engine::ArgValueCompleter::new(crate::completion::builds))]
     pub high_version: Option<String>,
     /// 源实例的 V$DM_INI 导出 CSV，- 表示标准输入

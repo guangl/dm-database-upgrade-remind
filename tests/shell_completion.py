@@ -16,6 +16,10 @@ def check(shell, args, setup, tool, managed=False):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "defaults export.csv").write_text("NAME,DEFAULT_VALUE\nPARAM,1\n")
+        (root / "collected defaults.dmbundle").write_text(
+            "DM-UPGRADE-DEFAULTS 1\nV8.1.4.988-Build(2026.01.01-2)ENT Pack2\n"
+            "1,1,0\nNAME,DEFAULT_VALUE,IS_NULL\nPARAM,2,0\n"
+        )
         (root / "review config.toml").write_text(
             'low_version="V8.1.4.80-Build(2025.07.28-285229)ENT Pack24"\n'
             'high_version="V8.1.4.116-Build(2025.09.09-292243)ENT Pack6"\n'
@@ -41,6 +45,7 @@ def check(shell, args, setup, tool, managed=False):
                 setup,
                 f"{command} add 'V8.1.4.987-Build(2026.01.01-1)ENT Pack2'",
                 ("dm @guangl/upgrade-r\t" if managed else "upgrade-remind ") + "imp\tV8.1.4.987\tdefa\t > imported",
+                f"{command} import --bu\tcollec\t > bundle-receipt",
                 f"{command} compare --conf\trev\t > report",
                 "exit",
             ]
@@ -58,7 +63,7 @@ def check(shell, args, setup, tool, managed=False):
                     if not chunk:
                         break
                     transcript.extend(chunk)
-            for filename, expected in [("imported", "已导入"), ("report", "| CAST_DIGIT_MODE | 1 | 0 |")]:
+            for filename, expected in [("imported", "已导入"), ("bundle-receipt", "已导入"), ("report", "| CAST_DIGIT_MODE | 1 | 0 |")]:
                 file = root / filename
                 if not file.exists() or expected not in file.read_text():
                     raise AssertionError(f"{shell} completion failed for {filename}: {transcript.decode(errors='replace')}")

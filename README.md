@@ -11,12 +11,11 @@
 
 ## upgrade-remind 短命令
 
-在仓库根目录执行 `cargo install --path . --locked --bin upgrade-remind`。用完整构建号替换下例中的版本变量。
+在仓库根目录执行 `cargo install --path . --locked --bin upgrade-remind`，随后即可比较内置版本。
 
 ```sh
-upgrade-remind import "$build" defaults.csv
 upgrade-remind list
-upgrade-remind compare "$low" "$build" -o review.md
+upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md
 ```
 
 仅登记版本时使用 `upgrade-remind add "$build"`。该程序可通过支持命名空间的管理器执行 `dm-cli install ./target/release/upgrade-remind` 注册为`@guangl/upgrade-remind` 插件。
@@ -80,7 +79,7 @@ duckdb -readonly "$(dm-cli config --path data)/@guangl/upgrade-remind/versions.d
 cargo run --locked -- --list-versions
 ```
 
-从列表中任选两个版本，将完整版本号连同构建标识一起传入。示例按升级方向指定低、高版本。
+四段短版本号唯一匹配时可以直接比较；同一版本对应多个构建时，命令会列出候选，请复制所需的完整构建号。也可以像下面这样固定源和目标构建。
 
 ```sh
 low='V8.1.4.80-Build(2025.07.28-285229)ENT Pack24'
@@ -88,13 +87,13 @@ high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
 cargo run --locked -- --low-version "$low" --high-version "$high" --output review.md
 ```
 
-报告开头汇总四类差异，优先列出默认值变化的参数，再列出仅目标清单有、仅源清单有和默认值待核实的参数。版本与来源表记录两个构建的出处。无法确认的默认值标为「待核实」。仅低版本清单有的参数，仍需结合版本说明核实是否废弃或改名。
+报告开头汇总四类差异，优先列出默认值变化的参数，再列出仅目标清单有、仅源清单有和默认值待核实的参数。版本与来源表记录两个构建的出处。待核实项区分单侧缺值和两侧缺值，单侧缺值时保留另一侧的已知默认值。仅低版本清单有的参数，仍需结合版本说明核实是否废弃或改名。
 
-交互终端运行 `upgrade-remind list` 即可查看哪些构建已具备清单。手动收录时，可用 `upgrade-remind import "$build" defaults.csv --source-counts 总数,唯一参数名数,NULL数` 核对源库采集统计。未提供统计的本地清单会在报告中标记为「清单完整性未核实」。[导出 SQL 与导入用法](docs/cli.md#导入一个构建的默认参数)
+交互终端运行 `upgrade-remind list` 可查看每个构建能否比较，并复制仅登记构建旁的导入命令。需要收录新构建时，可在装有 dmPython 的机器上运行 [只读采集脚本](scripts/collect_defaults.py)，再用 `upgrade-remind import --bundle defaults.dmbundle` 导入。已有 CSV 时，可用 `upgrade-remind import "$build" defaults.csv --source-counts 总数,唯一参数名数,NULL数` 核对源库采集统计。未提供统计的本地清单会在报告中标记为「清单完整性未核实」。[导出 SQL 与导入用法](docs/cli.md#导入一个构建的默认参数)
 
 ## 对照实例
 
-在同一条命令中加入源实例的 CSV，即可在报告中并列查看实例导出字段与版本默认值。
+加上源实例 CSV 后，每个默认值变化的参数都会在同一行并列显示两个版本的默认值和实例导出值。CSV 缺少该参数时显示「实例未导出此参数」。
 
 ```sh
 cargo run --locked -- --low-version "$low" --high-version "$high" \
@@ -125,7 +124,7 @@ cargo run --locked -- --config my-review.toml --output review.md --log-file revi
 
 | 配置项 | 命令行选项 | 用途 |
 | --- | --- | --- |
-| `low_version`、`high_version` | `--low-version`、`--high-version` | 指定评审的完整构建号 |
+| `low_version`、`high_version` | `--low-version`、`--high-version` | 指定四段短版本号或完整构建号 |
 | `instance` | `--instance` | 可选，读取实例导出 CSV |
 | `output` | `--output` | 将完整报告写入指定文件，成功时原子替换已有报告。默认输出到 stdout |
 | `log_file` | `--log-file` | 将日志追加到指定文件，默认输出到 stderr |

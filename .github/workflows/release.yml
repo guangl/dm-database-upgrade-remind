@@ -74,8 +74,9 @@ jobs:
           package="dm-upgrade-remind-$GITHUB_REF_NAME-$TARGET"
           binary=dm-upgrade-remind
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
-          mkdir -p "dist/$package/docs" "dist/$package/.github/workflows"
+          mkdir -p "dist/$package/scripts" "dist/$package/docs" "dist/$package/.github/workflows"
           cp "target/$TARGET/release/${binary#dm-}" "target/$TARGET/release/$binary" dm-plugin.toml README.md CHANGELOG.md config.example.toml "dist/$package/"
+          cp scripts/collect_defaults.py "dist/$package/scripts/"
           cp docs/cli.md docs/github.md "dist/$package/docs/"
           cp .github/workflows/ci.yml .github/workflows/release.yml "dist/$package/.github/workflows/"
           cp -R catalogs "dist/$package/"
@@ -98,7 +99,8 @@ jobs:
             tar -xzf "$package.tar.gz" -C smoke
           fi
           cd "smoke/$package"
-          "./${binary#dm-}" import --help
+          python scripts/collect_defaults.py --help
+          "./${binary#dm-}" import --help | grep -F -- --bundle
           [[ "$("./${binary#dm-}" --version)" == "upgrade-remind ${GITHUB_REF_NAME#v}" ]]
           version=$("./$binary" --version)
           [[ "$version" == "dm-upgrade-remind ${GITHUB_REF_NAME#v}" ]]
