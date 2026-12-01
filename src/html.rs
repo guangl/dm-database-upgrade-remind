@@ -18,7 +18,7 @@ impl Group {
             Self::Added => "added",
             Self::Removed => "removed",
             Self::Unknown => "unknown",
-            Self::Instance => "instance",
+            Self::Instance | Self::Aligned => "instance",
             Self::Sources => "sources",
         }
     }
@@ -74,6 +74,18 @@ impl<'a> Page<'a> {
 }
 
 impl Writer for Page<'_> {
+    fn begin_fold(&mut self, rows: usize) {
+        write!(
+            self.body,
+            r#"<details class="aligned"><summary>与目标一致（{rows} 项）</summary>"#
+        )
+        .unwrap();
+    }
+
+    fn end_fold(&mut self) {
+        self.body.push_str("</details>");
+    }
+
     fn notice(&mut self, message: &str) {
         write!(self.body, "<p class=\"notice\">{}</p>", escape(message)).unwrap();
     }

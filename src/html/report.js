@@ -11,10 +11,19 @@
         element => element.textContent.toLowerCase())
     }))
   }));
+  const aligned = document.querySelector('details.aligned');
+  let openBeforeSearch;
   let category = '';
 
   function update() {
     const needle = query.value.trim().toLowerCase();
+    if (aligned) {
+      if (needle && openBeforeSearch === undefined) openBeforeSearch = aligned.open;
+      if (!needle && openBeforeSearch !== undefined) {
+        aligned.open = openBeforeSearch;
+        openBeforeSearch = undefined;
+      }
+    }
     let total = 0;
     for (const { section, count, rows } of sections) {
       const selected = !category || section.dataset.group === category;
@@ -26,6 +35,11 @@
       }
       section.classList.toggle('reveal', section.hidden && found > 0);
       section.hidden = found === 0;
+      const fold = section.closest('details.aligned');
+      if (fold) {
+        fold.hidden = found === 0;
+        if (needle) fold.open = found > 0;
+      }
       count.textContent = found + ' 项';
       total += found;
     }

@@ -12,12 +12,15 @@ pub struct Settings {
     #[arg(long, add = clap_complete::engine::ArgValueCompleter::new(crate::completion::builds))]
     pub low_version: Option<String>,
     /// 目标版本的四段短版本号或完整构建号
-    #[arg(long, add = clap_complete::engine::ArgValueCompleter::new(crate::completion::builds))]
+    #[arg(long, visible_alias = "to", add = clap_complete::engine::ArgValueCompleter::new(crate::completion::builds))]
     pub high_version: Option<String>,
+    /// 读取带完整源构建号的实例采集包，- 表示标准输入
+    #[arg(long, value_name = "BUNDLE", conflicts_with_all = ["low_version", "instance"])]
+    pub from: Option<PathBuf>,
     /// 源实例的 V$DM_INI 导出 CSV，- 表示标准输入
     #[arg(short, long)]
     pub instance: Option<PathBuf>,
-    /// 评审报告路径，.html 或 .htm 生成离线网页，其他路径和标准输出（-）生成 Markdown
+    /// 保存完整报告：.html 或 .htm 生成离线网页，其他路径和 - 生成 Markdown。终端默认显示摘要
     #[arg(short, long)]
     pub output: Option<PathBuf>,
     /// 日志文件路径
@@ -78,7 +81,9 @@ fn resolve_path(
         .map(|path| {
             if path.to_str().is_some_and(|s| s.trim().is_empty()) {
                 Err(format!("{key} 须为非空路径"))
-            } else if from_cli || (matches!(key, "instance" | "output") && is_stream(&path)) {
+            } else if from_cli
+                || (matches!(key, "instance" | "from" | "output") && is_stream(&path))
+            {
                 Ok(path)
             } else {
                 Ok(base.join(path))
@@ -88,9 +93,19 @@ fn resolve_path(
 }
 
 pub fn resolve(cli: Settings, config: Option<&Path>) -> Result<Settings, String> {
-    let file = config.map(read_settings).transpose()?.unwrap_or_default();
+    let mut file = config.map(read_settings).transpose()?.unwrap_or_default();
     let base = config.and_then(Path::parent).unwrap_or(Path::new(""));
+    if cli.from.is_some() {
+        file.low_version = None;
+        file.instance = None;
+    } else if cli.low_version.is_some() || cli.instance.is_some() {
+        file.from = None;
+    }
+    if file.from.is_some() && (file.low_version.is_some() || file.instance.is_some()) {
+        return Err("配置中的 from 与 low_version、instance 不能同时使用".into());
+    }
     Ok(Settings {
+        from: resolve_path(cli.from, file.from, base, "from")?,
         low_version: version(cli.low_version, file.low_version, "low_version")?,
         high_version: version(cli.high_version, file.high_version, "high_version")?,
         instance: resolve_path(cli.instance, file.instance, base, "instance")?,

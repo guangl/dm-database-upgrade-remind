@@ -1,6 +1,6 @@
 # dm-upgrade-remind 命令参考
 
-`dm-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时可使用四段短版本号或完整构建号，要核对源实例的现状时再提供一份 CSV。
+`dm-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时可使用四段短版本号或完整构建号，要核对源实例的现状时可提供实例采集包或 CSV。
 
 ## 日常命令
 
@@ -11,7 +11,7 @@ upgrade-remind list
 upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.html
 ```
 
-输出文件后缀决定格式。`.html` 和 `.htm`（忽略大小写）生成可离线打开的单文件网页，其他后缀及标准输出使用 Markdown。配置文件的 `output` 同样适用。在 HTML 报告中点击摘要卡片筛选类别，输入参数名或说明关键词即可查询。点击参数名可展开详情，再次点击即可收起。实例 CSV 含有 `DESCRIPTION` 列时，详情也会展示该源实例导出的说明。再次点击卡片可取消类别筛选。浏览器禁用 JavaScript 时仍可阅读完整表格。成功写入文件后，交互终端会显示评审摘要和文件路径。
+直接在终端运行时，摘要最多列出 5 个默认值变化和 3 个实例关注项。重定向、管道及显式指定 `-o -` 时输出完整 Markdown。输出文件后缀决定格式。`.html` 和 `.htm`（忽略大小写）生成可离线打开的单文件网页，其他后缀使用 Markdown。配置文件的 `output` 同样适用。在 HTML 报告中点击摘要卡片筛选类别，输入参数名或说明关键词即可查询。点击参数名可展开详情，再次点击即可收起。实例 CSV 含有 `DESCRIPTION` 列时，详情也会展示该源实例导出的说明。再次点击卡片可取消类别筛选。浏览器禁用 JavaScript 时仍可阅读完整表格。成功写入文件后，交互终端会显示评审摘要和文件路径。
 
 交互终端的 `list` 显示完整构建号、清单状态、参数数、已知平台及完整性。已有清单的行标为「可比较」。仅登记的行给出带完整构建号的导入命令，将 defaults.csv 换为实际文件即可。重定向或管道中默认每行一个版本号，使用 `list --details` 可输出带表头的制表符分隔详情。
 
@@ -101,6 +101,13 @@ upgrade-remind list --details
 
 ## 对照源实例
 
+```sh
+python3 scripts/collect_defaults.py --instance --host db --user reader -o prod.dmbundle
+upgrade-remind compare --from prod.dmbundle --to 8.1.4.116 -o prod-review.html
+```
+
+脚本通过同一连接读取源构建号及 `V$DM_INI` 的 `PARA_VALUE`、`FILE_VALUE`，核对参数总数和唯一名称数。缺少 Pack 信息时，按采集提示提供同一安装包的 `--dminit`。使用 `--from -` 可从标准输入读取实例包。版本默认值仍来自内置或已导入的清单。
+
 以下命令用一条示例数据模拟实例已将 `CAST_DIGIT_MODE` 设为 `0`。这个值等于目标默认值，报告仍会在版本差异中列出 `1 → 0`，同一行还会显示实例导出的两个字段。实际评审时把 `--instance` 指向真实的导出文件。
 
 ```sh
@@ -111,11 +118,11 @@ printf '%s\n' 'PARA_NAME,PARA_VALUE,FILE_VALUE' 'CAST_DIGIT_MODE,0,0' > example-
 
 上述示例在「默认值不同」中显示以下一行。
 
-| 参数名 | 低版本默认值 | 高版本默认值 | 实例 CSV · PARA_VALUE | 实例 CSV · FILE_VALUE |
-| --- | --- | --- | --- | --- |
-| CAST_DIGIT_MODE | 1 | 0 | 0 | 0 |
+| 参数名 | 低版本默认值 | 高版本默认值 | 实例 CSV · PARA_VALUE | 实例 CSV · FILE_VALUE | 实例判断 |
+| --- | --- | --- | --- | --- | --- |
+| CAST_DIGIT_MODE | 1 | 0 | 0 | 0 | 运行值、文件值均与目标默认值一致 |
 
-如果实例 CSV 缺少某个变化参数，同一行会显示「实例未导出此参数」。报告末尾的实例对照表仍涵盖全部导出行。
+如果实例 CSV 缺少某个变化参数，同一行会显示「实例未导出此参数」。实例对照优先显示运行值与文件值不同、运行值偏离目标默认值及缺少资料的行。两个实例值均与目标默认值按原文一致时折叠展示。列缺失、单元格为空、目标默认值未知时均保留在关注项中。
 
 CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或 `NAME`）和至少一个其他字段，并至少有一行数据。表头和参数名去除首尾空白后，按 ASCII 大小写不敏感匹配。列名和参数名均须唯一。导出值保留原列名与顺序，含逗号、引号或换行的字段按 CSV 规则加引号。报告中的「（空字段）」表示实例导出单元格为空，「清单无此项」表示在对应版本清单中没有该参数名，「待核实」表示无法确认版本默认值。
 
@@ -165,10 +172,11 @@ source <(upgrade-remind --completions zsh)
 
 | 命令行 | TOML 字段 | 用法和默认行为 |
 | --- | --- | --- |
-| `--low-version VERSION` | `low_version` | 评审必填。指定源版本的短版本号或完整构建号。 |
-| `--high-version VERSION` | `high_version` | 评审必填。指定已收录目标版本的短版本号或完整构建号。 |
+| `--low-version VERSION` | `low_version` | 手动指定源版本的短版本号或完整构建号。 |
+| `--high-version VERSION`、`--to VERSION` | `high_version` | 评审必填。指定已收录目标版本的短版本号或完整构建号。 |
+| `--from BUNDLE` | `from` | 从实例包读取源版本与实例值，支持 `-`。与同层的 `low_version`、`instance` 互斥。 |
 | `--instance FILE` | `instance` | 可选。读取 `V$DM_INI` CSV 并附上实例对照表。`-` 表示标准输入。 |
-| `--output FILE` | `output` | 可选。默认或指定 `-` 时将 Markdown 报告写到标准输出。指定文件时，整份报告写成后原子替换目标。 |
+| `--output FILE` | `output` | 可选。终端默认显示摘要，重定向、管道或指定 `-` 时输出完整 Markdown。指定文件时，整份报告写成后原子替换目标。 |
 | `--log-file FILE` | `log_file` | 可选。将日志追加到文件，默认写到标准错误。 |
 | `--log-level LEVEL` | `log_level` | 可选 `error`、`info`、`debug`。设置日志文件时默认为 `info`，其余情况下为 `error`。 |
 | `--config FILE` | — | 使用指定 TOML 文件。省略时优先读取当前目录的 `dm-upgrade-remind.toml`，其次读取 dm-cli 配置目录中的配置文件。 |
@@ -183,7 +191,7 @@ source <(upgrade-remind --completions zsh)
 
 ## 配置和退出码
 
-TOML 顶层支持上表中的六个字段，取值均为字符串。命令行逐项覆盖文件中的值，未提供的选项沿用文件设置。配置中的相对路径以配置文件所在目录为起点，命令行的相对路径以当前工作目录为起点。显式指定的配置必须存在。工具遇到未知字段、无法读取或无法解析的配置会报错。
+TOML 顶层支持上表中的七个字段，取值均为字符串。命令行逐项覆盖文件中的值，命令行指定实例包会覆盖配置中的源版本和实例 CSV，指定源版本或 CSV 也会覆盖配置中的实例包。其他未提供的选项沿用文件设置。配置中的相对路径以配置文件所在目录为起点，命令行的相对路径以当前工作目录为起点。显式指定的配置必须存在。工具遇到未知字段、无法读取或无法解析的配置会报错。
 
 ```sh
 "$tool" --config config.example.toml --output review.md \

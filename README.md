@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/guangl/dm-upgrade-remind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/guangl/dm-upgrade-remind/actions/workflows/ci.yml) · [![最新发行版](https://img.shields.io/github/v/release/guangl/dm-upgrade-remind)](https://github.com/guangl/dm-upgrade-remind/releases/latest)
 
-选择两个已收录的达梦版本，即可在本地生成可搜索的 HTML 升级评审报告，也支持 Markdown。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。只有需要对照某个实例时，才需要提供该实例的 `V$DM_INI` CSV。
+选择两个已收录的达梦版本，即可在本地生成可搜索的 HTML 升级评审报告，也支持 Markdown。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。对照实例时，可提供实例采集包或已有的 `V$DM_INI` CSV。
 
 [项目首页（GitHub Pages）](https://guangl.github.io/dm-upgrade-remind/) · [发行版本与校验文件](https://github.com/guangl/dm-upgrade-remind/releases) · [更新日志](CHANGELOG.md)
 
@@ -16,10 +16,10 @@
 从[发行版](https://github.com/guangl/dm-upgrade-remind/releases)下载对应平台的压缩包，[校验](docs/github.md#下载校验和使用)并解压。在解压目录运行：
 
 ```sh
-./upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.html
+./upgrade-remind compare 8.1.4.80 8.1.4.116
 ```
 
-用浏览器打开 `review.html`，点击差异类别即可筛选，可输入参数名或中文用途查询。点击参数名可展开说明，查看取值含义和出处。整份报告可离线打开。Windows PowerShell 中使用 `.\upgrade-remind.exe`。需要 Markdown 时，将输出文件名改为 `review.md`。
+终端会列出变化参数和验证建议。需要完整报告时，在命令末尾加 `-o review.html`。用浏览器打开 `review.html`，点击差异类别即可筛选，可输入参数名或中文用途查询。点击参数名可展开说明，查看取值含义和出处。整份报告可离线打开。Windows PowerShell 中使用 `.\upgrade-remind.exe`。需要 Markdown 时，将输出文件名改为 `review.md`。
 
 ## upgrade-remind 短命令
 
@@ -94,6 +94,15 @@ cargo run --locked -- --low-version "$low" --high-version "$high" --output revie
 
 ## 对照实例
 
+在装有 dmPython 的机器上执行一次只读采集，随后可以离线比较多个目标版本。
+
+```sh
+python3 scripts/collect_defaults.py --instance --host db --user reader -o prod.dmbundle
+upgrade-remind compare --from prod.dmbundle --to 8.1.4.116
+```
+
+工具从包中读取源构建号。实例对照优先展示运行值与文件值不同、运行值偏离目标默认值及资料缺失的行。点开「与目标一致」可查看其余记录。
+
 加上源实例 CSV 后，每个默认值变化的参数都会在同一行并列显示两个版本的默认值和实例导出值。CSV 缺少该参数时显示「实例未导出此参数」。
 
 ```sh
@@ -126,8 +135,9 @@ cargo run --locked -- --config my-review.toml --output review.md --log-file revi
 | 配置项 | 命令行选项 | 用途 |
 | --- | --- | --- |
 | `low_version`、`high_version` | `--low-version`、`--high-version` | 指定四段短版本号或完整构建号 |
+| `from` | `--from` | 读取带有完整源构建号的实例采集包 |
 | `instance` | `--instance` | 可选，读取实例导出 CSV |
-| `output` | `--output` | 将完整报告写入指定文件，成功时原子替换已有报告。默认输出到 stdout |
+| `output` | `--output` | 将完整报告写入指定文件，成功时原子替换已有报告。终端默认显示摘要，重定向或管道输出完整 Markdown |
 | `log_file` | `--log-file` | 将日志追加到指定文件，默认输出到 stderr |
 | `log_level` | `--log-level` | 可选 `error`、`info`、`debug`。指定日志文件时默认为 `info`，其余情况下默认为 `error` |
 

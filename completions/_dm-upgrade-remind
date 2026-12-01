@@ -7,6 +7,8 @@ _dm_upgrade_complete() {
         {-i,--instance}'[源实例 CSV]:文件:_files'
         {-o,--output}'[Markdown 报告]:文件:_files'
         '--low-version[低版本完整构建号]:版本:_dm_upgrade_versions'
+        '--from[源实例采集包]:文件:_files'
+        '--to[目标版本]:版本:_dm_upgrade_versions'
         '--high-version[高版本完整构建号]:版本:_dm_upgrade_versions'
         '--log-file[日志文件]:文件:_files'
         '--log-level[最低日志级别]:级别:(error info debug)'
