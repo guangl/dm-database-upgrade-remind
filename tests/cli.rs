@@ -32,12 +32,20 @@ impl Fixture {
         fs::write(self.0.join(name), data).unwrap();
     }
 
+    fn command(&self) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_dm-upgrade-remind"));
+        cmd.current_dir(&self.0)
+            .env("HOME", &self.0)
+            .env("USERPROFILE", &self.0)
+            .env("PATH", self.0.join("bin"))
+            .env_remove("DAMENG_CLI_HOME")
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_DATA_HOME");
+        cmd
+    }
+
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_dm-upgrade-remind"))
-            .current_dir(&self.0)
-            .args(args)
-            .output()
-            .unwrap()
+        self.command().args(args).output().unwrap()
     }
 }
 
@@ -377,4 +385,230 @@ fn plugin_discovery_is_offline_and_independent_of_review_settings() {
         "--dameng-plugin-info",
     );
     assert!(!fixture.0.join("report.md").exists());
+}
+
+#[test]
+fn config_precedence_protects_the_selected_file_and_resolves_paths_next_to_it() {
+    let fixture = Fixture::new();
+    let base = fixture.0.join("xdg");
+    let global = base.join("dm-cli");
+    fs::create_dir_all(&global).unwrap();
+    let global_config = global.join("dm-upgrade-remind.toml");
+    let sample = include_str!("../config.example.toml");
+    fs::write(&global_config, format!("{sample}\noutput = 'global.md'")).unwrap();
+    let run = |args: &[&str]| {
+        fixture
+            .command()
+            .env("XDG_CONFIG_HOME", &base)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    success(run(&[]));
+    assert!(global.join("global.md").is_file());
+    for key in ["--output", "--log-file"] {
+        fails(run(&[key, global_config.to_str().unwrap()]), "路径冲突");
+    }
+    fixture.write(
+        "dm-upgrade-remind.toml",
+        &format!("{sample}\noutput = 'local.md'"),
+    );
+    success(run(&[]));
+    assert!(fixture.0.join("local.md").is_file());
+    fixture.write(
+        "explicit.toml",
+        &format!("{sample}\noutput = 'explicit.md'"),
+    );
+    success(run(&["--config", "explicit.toml"]));
+    assert!(fixture.0.join("explicit.md").is_file());
+    fails(run(&["--config", "missing.toml"]), "missing.toml");
+    fixture.write("dm-upgrade-remind.toml", "invalid[");
+    fails(run(&[]), "dm-upgrade-remind.toml");
+}
+
+#[test]
+fn selects_legacy_manager_config_only_when_new_manager_config_is_absent() {
+    let fixture = Fixture::new();
+    let legacy = fixture.0.join(".config/dameng_cli");
+    let current = fixture.0.join(".config/dm-cli");
+    fs::create_dir_all(&legacy).unwrap();
+    fs::create_dir_all(&current).unwrap();
+    let sample = include_str!("../config.example.toml");
+    fs::write(legacy.join("config.toml"), "").unwrap();
+    fs::write(legacy.join("dm-upgrade-remind.toml"), sample).unwrap();
+    assert!(success(fixture.run(&[])).contains("默认值不同"));
+    fs::write(current.join("config.toml"), "").unwrap();
+    fails(fixture.run(&[]), "--low-version");
+    fs::write(current.join("dm-upgrade-remind.toml"), sample).unwrap();
+    assert!(success(fixture.run(&[])).contains("默认值不同"));
+}
+
+#[test]
+fn explicit_manager_home_wins_and_regular_reviews_do_not_install_a_database() {
+    let fixture = Fixture::new();
+    let root = fixture.0.join("selected");
+    fs::create_dir(&root).unwrap();
+    fs::write(
+        root.join("dm-upgrade-remind.toml"),
+        include_str!("../config.example.toml"),
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        fixture
+            .command()
+            .env("DAMENG_CLI_HOME", "selected")
+            .env("XDG_DATA_HOME", fixture.0.join("ignored"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for args in [&[][..], &["--list-versions"], &["--dameng-plugin-info"]] {
+        success(run(args));
+        assert!(!root.join("dm-upgrade-remind").exists());
+    }
+    let expected = root.join("dm-upgrade-remind/versions.duckdb");
+    let installed = success(run(&["--install-data"]));
+    assert!(
+        std::fs::canonicalize(installed.trim_end()).unwrap() == expected.canonicalize().unwrap()
+    );
+    assert_eq!(
+        fs::read(expected).unwrap(),
+        include_bytes!("../catalogs/versions.duckdb").as_slice()
+    );
+    assert!(!fixture.0.join("ignored").exists());
+}
+
+#[test]
+fn installs_to_xdg_idempotently_without_overwriting_different_content() {
+    let fixture = Fixture::new();
+    let xdg = fixture.0.join("share");
+    let run = |args: &[&str]| {
+        fixture
+            .command()
+            .env("XDG_DATA_HOME", &xdg)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let db = xdg.join("dm-cli/data/dm-upgrade-remind/versions.duckdb");
+    for _ in 0..2 {
+        let out = success(run(&["--install-data"]));
+        assert_eq!(PathBuf::from(out.trim_end()), db);
+        assert_eq!(
+            fs::read(&db).unwrap(),
+            include_bytes!("../catalogs/versions.duckdb").as_slice()
+        );
+    }
+    fs::write(&db, "user data").unwrap();
+    fails(run(&["--install-data"]), "目标已存在");
+    assert_eq!(fs::read(&db).unwrap(), b"user data");
+    fails(
+        run(&["--install-data", "--list-versions"]),
+        "--install-data",
+    );
+}
+
+#[test]
+fn empty_override_is_rejected_and_relative_xdg_uses_home_fallback() {
+    let fixture = Fixture::new();
+    fails(
+        fixture
+            .command()
+            .env("DAMENG_CLI_HOME", "")
+            .arg("--install-data")
+            .output()
+            .unwrap(),
+        "DAMENG_CLI_HOME",
+    );
+    let out = success(
+        fixture
+            .command()
+            .env("XDG_DATA_HOME", "relative")
+            .arg("--install-data")
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(
+        PathBuf::from(out.trim_end()),
+        fixture
+            .0
+            .join(".local/share/dm-cli/data/dm-upgrade-remind/versions.duckdb")
+    );
+    fails(
+        fixture
+            .command()
+            .env_remove("HOME")
+            .env_remove("USERPROFILE")
+            .arg("--install-data")
+            .output()
+            .unwrap(),
+        "数据目录",
+    );
+    fails(
+        fixture
+            .command()
+            .env_remove("HOME")
+            .env_remove("USERPROFILE")
+            .output()
+            .unwrap(),
+        "--low-version",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn data_installer_uses_the_manager_protocol_and_propagates_manager_errors() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    let bin = fixture.0.join("bin");
+    fs::create_dir(&bin).unwrap();
+    let dm_cli = bin.join("dm-cli");
+    let script = |body: &str| {
+        fs::write(&dm_cli, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&dm_cli, fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    script(
+        r#"test "$*" = 'config --path data' || exit 3
+printf '%s\n' "$HOME/custom data""#,
+    );
+    let path = success(fixture.run(&["--install-data"]));
+    let expected = fixture
+        .0
+        .join("custom data/dm-upgrade-remind/versions.duckdb");
+    assert_eq!(PathBuf::from(path.trim_end()), expected);
+    assert!(expected.is_file());
+    script("echo 'manager config invalid' >&2; exit 1");
+    fails(fixture.run(&["--install-data"]), "manager config invalid");
+    let (low, high) = listed_versions(&fixture);
+    success(fixture.run(&["--low-version", &low, "--high-version", &high]));
+    for body in ["echo relative", "printf '/absolute\n/extra\n'"] {
+        script(body);
+        fails(fixture.run(&["--install-data"]), "绝对路径");
+    }
+}
+
+#[test]
+fn concurrent_installers_publish_one_complete_snapshot() {
+    use std::process::Stdio;
+    let fixture = Fixture::new();
+    let processes: Vec<_> = (0..4)
+        .map(|_| {
+            fixture
+                .command()
+                .arg("--install-data")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for process in processes {
+        success(process.wait_with_output().unwrap());
+    }
+    let parent = fixture.0.join(".local/share/dm-cli/data/dm-upgrade-remind");
+    assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
+    assert_eq!(
+        fs::read(parent.join("versions.duckdb")).unwrap(),
+        include_bytes!("../catalogs/versions.duckdb").as_slice()
+    );
 }

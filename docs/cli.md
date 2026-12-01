@@ -44,8 +44,9 @@ CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或
 | `--output FILE` | `output` | 可选。默认将 Markdown 报告写到标准输出。指定文件时，整份报告写成后原子替换目标。 |
 | `--log-file FILE` | `log_file` | 可选。将日志追加到文件，默认写到标准错误。 |
 | `--log-level LEVEL` | `log_level` | 可选 `error`、`info`、`debug`。设置日志文件时默认为 `info`，其余情况下为 `error`。 |
-| `--config FILE` | — | 使用指定 TOML 文件。省略时尝试读取当前目录中的 `dm-upgrade-remind.toml`。 |
+| `--config FILE` | — | 使用指定 TOML 文件。省略时优先读取当前目录的 `dm-upgrade-remind.toml`，其次读取 dm-cli 配置目录中的同名文件。 |
 | `--list-versions` | — | 独立运行，向标准输出逐行写出内置的完整达梦版本号。 |
+| `--install-data` | — | 独立运行，将随程序发布的 DuckDB 快照部署至 dm-cli 数据目录下的 `dm-upgrade-remind/versions.duckdb`，输出最终路径。同内容可重复执行。 |
 | `--dameng-plugin-info` | — | 独立运行，向标准输出写出插件协议 v1 的 TOML 元数据，包括 ID、名称、描述和插件版本。 |
 | `-V`、`--version` | — | 显示程序版本。 |
 | `-h`、`--help` | — | 显示命令帮助。 |
@@ -61,7 +62,7 @@ TOML 顶层支持上表中的六个字段，取值均为字符串。命令行逐
   --log-file review.log --log-level debug
 ```
 
-要将配置作为当前目录的默认值，可在该目录放置 `dm-upgrade-remind.toml`。示例中提供的两个版本号可直接运行。[完整配置示例](../config.example.toml)
+要将配置作为当前目录的默认值，可在该目录放置 `dm-upgrade-remind.toml`。用户级配置可放入 `~/.config/dm-cli/dm-upgrade-remind.toml`，支持 `XDG_CONFIG_HOME` 及 `DAMENG_CLI_HOME`。示例中提供的两个版本号可直接运行。[完整配置示例](../config.example.toml)
 
 | 退出码 | 含义 |
 | --- | --- |
@@ -98,13 +99,12 @@ dm-cli install --github "$repo" --rev "$revision" \
   --package dm-upgrade-remind --bin dm-upgrade-remind --replace
 ```
 
-管理器将程序复制到自己的插件目录，`dm-cli show` 显示元数据及来源。当前管理器没有 `run` 子命令，安装也不会在 PATH 中创建 `dm-upgrade-remind`。需要直接调用 GitHub 构建时，可从同一仓库和提交用 Cargo 安装到指定目录，再用明确的路径运行。
+管理器将程序复制到自己的插件目录。`dm-cli show dm-upgrade-remind` 显示元数据及来源，`--path` 返回当前托管副本的路径。升级后重新查询即可找到新程序。
 
 ```sh
-install_dir="$PWD/review-tools"
-cargo install --locked --git "https://github.com/$repo.git" --rev "$revision" \
-  --root "$install_dir" --bin dm-upgrade-remind dm-upgrade-remind
-"$install_dir/bin/dm-upgrade-remind" --list-versions
+plugin=$(dm-cli show dm-upgrade-remind --path)
+"$plugin" --list-versions
+"$plugin" --install-data
 ```
 
 **更新与卸载。** 在同一个管理器目录中运行以下命令。若使用自定义管理目录，每次调用都要带相同的 `dm-cli --home DIR` 或设置 `DAMENG_CLI_HOME`。
@@ -118,7 +118,7 @@ dm-cli upgrade dm-upgrade-remind
 
 `update` 刷新来源索引，`upgrade` 替换有更新的程序。本地来源需把同 ID、版本号更高的可执行文件放回原安装路径。GitHub 默认分支按远端提交变化更新。固定提交会跳过常规升级，要更换提交，使用新的 `--rev` 重新执行上面的 `install --replace`。
 
-卸载管理器登记的插件可运行 `dm-cli remove dm-upgrade-remind`。若用 Cargo 另装了可直接调用的副本，该副本独立管理，可用 `cargo uninstall --root "$install_dir" dm-upgrade-remind` 卸载。
+卸载管理器登记的插件可运行 `dm-cli remove dm-upgrade-remind`。
 
 ### 迁移旧插件
 
