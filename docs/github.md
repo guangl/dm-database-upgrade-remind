@@ -4,7 +4,7 @@
 
 ## GitHub Pages
 
-首页位于 `docs/index.html`。合并到默认分支后，在仓库 Settings → Pages → Build and deployment 选择 `Deploy from a branch`，来源选 `main` 和 `/docs`，保存后可在 Actions 查看部署结果。部署成功后，可将首页地址填入仓库 About 的 Website 字段。[项目首页](https://guangl.github.io/dm-upgrade-remind/)
+首页从 `main` 分支的 `/docs` 自动部署。浏览器中的构建对比来自 `docs/assets/catalog.js`，页面下方的使用手册位于 `docs/index.html`。变更内置清单后运行 `python3 scripts/build_web_catalog.py` 更新网页数据，用 `python3 scripts/build_web_catalog.py --check` 验证。修改 CLI 用法时，同步更新使用手册和命令参考。合并后可在 Actions 的 **pages build and deployment** 确认部署提交，并打开首页核对示例。[项目首页](https://guangl.github.io/dm-upgrade-remind/) · [命令参考](cli.md)
 
 ## 获取源码
 

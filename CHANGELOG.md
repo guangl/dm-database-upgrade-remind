@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 项目首页的使用手册补充了终端预检、实例采集包和已有 CSV 三种用法，说明如何查看实例关注项。[在线手册](https://guangl.github.io/dm-upgrade-remind/#manual)
+
 - 直接在终端运行 `compare` 即可查看差异数量、变化参数及验证建议。管道、重定向及 `-o -` 仍输出完整 Markdown。
 - 实例对照优先列出运行值与文件值不同、运行值偏离目标默认值和资料缺失的参数。两个实例值均与目标默认值一致的行可展开查看。
 - 新增 `collect_defaults.py --instance`，一次采集完整源构建号、运行值和文件值。使用 `compare --from prod.dmbundle --to 8.1.4.116` 即可离线评审。
