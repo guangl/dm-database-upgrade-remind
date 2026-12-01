@@ -4,6 +4,10 @@
 
 ## 未发布
 
+## [0.1.1](https://github.com/guangl/dm-upgrade-remind/releases/tag/v0.1.1) · 2026-12-01
+
+- 发布包增加更新日志，README 提供首次使用指引和反馈入口。此版沿用 0.1.0 的两个内置参数清单。
+
 ## [0.1.0](https://github.com/guangl/dm-upgrade-remind/releases/tag/v0.1.0) · 2026-12-01
 
 - 支持离线比对两个达梦构建的默认参数，生成 Markdown 评审报告。提供源实例的 `V$DM_INI` CSV 时，可同时核对实例参数。
