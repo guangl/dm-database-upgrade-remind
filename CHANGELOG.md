@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- `import BUILD` 可从 stdin 读取，`compare` 支持配置、实例输入、日志选项及 `-c/-i/-o`，补全支持短子命令。
+
 - 增加可执行命令 `upgrade-remind` 和 `import`、`add`、`list`、`compare` 子命令。
 
 - 新增 `--import-defaults BUILD CSV`，可以按完整构建号保存默认参数并用于离线升级评审。

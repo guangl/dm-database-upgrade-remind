@@ -75,6 +75,17 @@ CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或
 
 目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
 
+## Linux shell 脚本
+
+```sh
+upgrade-remind import "$build" < defaults.csv
+upgrade-remind import -- "$build" -defaults.csv
+upgrade-remind compare -c prod.toml -i - -o - < instance.csv > review.md
+upgrade-remind compare "$low" "$build" --log-level info -o review.md 2> review.log
+```
+
+`import BUILD` 省略文件名时读取标准输入。`--` 结束选项解析，可传入以连字符开头的文件名。`compare` 的版本号可从 TOML 读取，命令行提供的位置参数优先。支持 `-c`、`-i`、`-o` 以及 `--config=FILE` 等长选项形式。Shell 的 `>` 会在程序启动前截断文件，需要保留上次成功的报告时使用 `-o FILE`。
+
 ## 管道输入和输出
 
 下面的命令从 stdin 读取 CSV，将 Markdown 写入 stdout，再由 `grep` 选出包含参数名的行。日志和诊断写入 stderr 或指定的日志文件。

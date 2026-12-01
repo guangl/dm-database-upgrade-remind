@@ -25,6 +25,11 @@ jobs:
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal
       - run: rustup run stable cargo test --locked --all-targets
+      - name: Verify shell pipelines and redirection
+        if: runner.os == 'Linux'
+        run: |
+          dash tests/shell.sh ./target/debug/upgrade-remind
+          bash tests/shell.sh ./target/debug/upgrade-remind
 
   quality:
     name: Format, lint and coverage

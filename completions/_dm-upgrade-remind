@@ -1,32 +1,41 @@
 #compdef dm-upgrade-remind upgrade-remind
 
-local -a versions
-case "$words[CURRENT-1]" in
-    --low-version|--high-version)
-        versions=("${(@f)$("${words[1]}" --list-versions)}")
-        compadd -- "${versions[@]}"
-        return
-        ;;
-esac
-if [[ $words[2] == import && CURRENT -eq 4 ]]; then
-    _files
-    return
+local -a review_options
+review_options=(
+    {-c,--config}'[TOML 配置]:文件:_files'
+    {-i,--instance}'[源实例 CSV]:文件:_files'
+    {-o,--output}'[Markdown 报告]:文件:_files'
+    '--low-version[低版本完整构建号]:版本:_dm_upgrade_versions'
+    '--high-version[高版本完整构建号]:版本:_dm_upgrade_versions'
+    '--log-file[日志文件]:文件:_files'
+    '--log-level[最低日志级别]:级别:(error info debug)'
+)
+_dm_upgrade_versions() {
+    local -a builds
+    builds=("${(@f)$("$service" --list-known-versions 2>/dev/null)}")
+    compadd -- "${builds[@]}"
+}
+if (( CURRENT > 2 )); then
+    case "$words[2]" in
+        compare)
+            shift words; (( CURRENT-- ))
+            _arguments "${review_options[@]}" {-h,--help}'[显示帮助]' '1:低版本:_dm_upgrade_versions' '2:高版本:_dm_upgrade_versions'
+            return ;;
+        import)
+            shift words; (( CURRENT-- ))
+            _arguments {-h,--help}'[显示帮助]' '1:构建号:_dm_upgrade_versions' '2:CSV:_files'
+            return ;;
+    esac
 fi
 _arguments \
     '1:操作:(import add list compare)' \
-    '--low-version[低版本完整构建号]:版本:' \
-    '--high-version[高版本完整构建号]:版本:' \
-    '--instance[源实例 CSV]:文件:_files' \
-    '--output[Markdown 报告]:文件:_files' \
-    '--config[TOML 配置]:文件:_files' \
-    '--log-file[日志文件]:文件:_files' \
-    '--log-level[最低日志级别]:级别:(error info debug)' \
+    "${review_options[@]}" \
     '--list-versions[列出内置版本]' \
-    '--import-defaults[导入默认参数清单]:完整构建号: :CSV:_files' \
+    '--import-defaults[导入默认参数清单]:完整构建号:_dm_upgrade_versions:CSV:_files' \
     '--record-version[手动登记完整构建号]:完整构建号:' \
     '--list-known-versions[列出所有已知构建]' \
     '--install-data[安装参数库]' \
     '--dameng-plugin-info[输出插件元数据]' \
     '--completions[输出补全脚本]:shell:(bash zsh)' \
-    '{-h,--help}[显示帮助]' \
-    '{-V,--version}[显示程序版本]'
+    {-h,--help}'[显示帮助]' \
+    {-V,--version}'[显示程序版本]'

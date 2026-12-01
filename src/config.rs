@@ -15,10 +15,10 @@ pub struct Settings {
     #[arg(long)]
     pub high_version: Option<String>,
     /// 源实例的 V$DM_INI 导出 CSV，- 表示标准输入
-    #[arg(long)]
+    #[arg(short, long)]
     pub instance: Option<PathBuf>,
     /// Markdown 评审报告路径，- 表示标准输出
-    #[arg(long)]
+    #[arg(short, long)]
     pub output: Option<PathBuf>,
     /// 日志文件路径
     #[arg(long)]

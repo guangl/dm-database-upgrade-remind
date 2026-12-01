@@ -57,17 +57,24 @@ impl Failure {
 #[derive(Subcommand)]
 enum Action {
     /// 将默认参数 CSV 导入指定构建（- 表示标准输入）
-    Import { build: String, csv: PathBuf },
+    Import {
+        build: String,
+        /// CSV 路径，省略或使用 - 时读取标准输入
+        #[arg(default_value = "-")]
+        csv: PathBuf,
+    },
     /// 登记完整构建号
     Add { build: String },
     /// 列出所有已知构建
     List,
     /// 对比两个构建并输出 Markdown 评审
     Compare {
-        low: String,
-        high: String,
-        #[arg(short, long)]
-        output: Option<PathBuf>,
+        #[arg(conflicts_with = "low_version")]
+        low: Option<String>,
+        #[arg(conflicts_with = "high_version")]
+        high: Option<String>,
+        #[command(flatten)]
+        review: ReviewOptions,
     },
 }
 
@@ -101,8 +108,14 @@ struct Args {
     /// 输出 Bash 或 Zsh 补全脚本
     #[arg(long, value_enum, exclusive = true)]
     completions: Option<Shell>,
+    #[command(flatten)]
+    review: ReviewOptions,
+}
+
+#[derive(clap::Args)]
+struct ReviewOptions {
     /// 指定 TOML 配置，默认依次查找当前目录、dm-cli 配置目录
-    #[arg(long)]
+    #[arg(short, long)]
     config: Option<PathBuf>,
     #[command(flatten)]
     settings: config::Settings,
@@ -220,7 +233,7 @@ fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(
         .map_err(Failure::from)
 }
 
-fn run(mut args: Args) -> Result<(), Failure> {
+fn run(args: Args) -> Result<(), Failure> {
     if let Some(shell) = args.completions {
         let script = match shell {
             Shell::Bash => include_str!("../completions/dm-upgrade-remind.bash"),
@@ -260,7 +273,7 @@ fn run(mut args: Args) -> Result<(), Failure> {
     } else {
         args.action
     };
-    match action {
+    let review_options = match action {
         Some(Action::Import { build, csv }) => {
             let build = releases::parse(&build).map_err(Failure::Usage)?;
             let message = if config::is_stream(&csv) {
@@ -281,20 +294,24 @@ fn run(mut args: Args) -> Result<(), Failure> {
             let list = releases::list(&manager::plugin_data_dir()?)?;
             return output::write_report(None, &list);
         }
-        Some(Action::Compare { low, high, output }) => {
-            args.settings.low_version = Some(low);
-            args.settings.high_version = Some(high);
-            args.settings.output = output;
+        Some(Action::Compare {
+            low,
+            high,
+            mut review,
+        }) => {
+            review.settings.low_version = low.or(review.settings.low_version);
+            review.settings.high_version = high.or(review.settings.high_version);
+            review
         }
-        None => {}
-    }
+        None => args.review,
+    };
 
     if args.install_data {
         let path = manager::install_data()?;
         return output::write_report(None, &format!("{}\n", path.display()));
     }
-    let config_path = manager::review_config(args.config)?;
-    let mut settings = config::resolve(args.settings, config_path.as_deref())?;
+    let config_path = manager::review_config(review_options.config)?;
+    let mut settings = config::resolve(review_options.settings, config_path.as_deref())?;
     if settings.instance.is_none() && stdin_is_pipe() {
         settings.instance = Some(PathBuf::from("-"));
     }

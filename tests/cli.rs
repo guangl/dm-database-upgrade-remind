@@ -900,7 +900,7 @@ fn short_command_runs_the_full_import_and_review_workflow() {
         "default values.csv",
         "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,7\n",
     );
-    assert!(success(run(&["help", "import"])).contains("upgrade-remind import <BUILD> <CSV>"));
+    assert!(success(run(&["help", "import"])).contains("upgrade-remind import <BUILD> [CSV]"));
     assert!(success(run(&["add", new])).contains("新版"));
     assert!(success(run(&["import", new, "default values.csv"])).contains("1 项"));
     assert!(success(run(&["list"])).lines().any(|n| n == new));
