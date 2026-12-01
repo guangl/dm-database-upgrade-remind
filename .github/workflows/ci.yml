@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal
+      - run: rustup run stable cargo test --locked --all-targets
+
+  quality:
+    name: Format, lint and coverage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Rust components
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy,llvm-tools-preview
+      - run: rustup run stable cargo fmt --all --check
+      - run: rustup run stable cargo clippy --locked --all-targets -- -D warnings
+      - run: rustup run stable cargo install cargo-llvm-cov --version 0.8.7 --locked
+      - run: rustup run stable cargo llvm-cov --locked --all-targets --fail-under-lines 95 --summary-only

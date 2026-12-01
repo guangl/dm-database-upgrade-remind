@@ -1,0 +1,107 @@
+# 达梦数据库升级参数评审
+
+选择两个已收录的达梦版本，即可在本地生成 Markdown 升级评审清单。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。只有需要对照某个实例时，才需要提供该实例的 `V$DM_INI` CSV。
+
+- [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、退出码和 `dm-cli` 插件管理命令。
+- [GitHub 仓库与发布指南](docs/github.md)包含源码提交流程、CI 检查、标签发布、发行包下载与校验。
+
+## 构建和运行
+
+开发时可用下文的 `cargo run --locked --` 命令。生成独立可执行文件后，可将它复制到工作目录或 PATH 中使用。
+
+```sh
+cargo build --release --locked
+./target/release/dm_upgrade_remind --version
+./target/release/dm_upgrade_remind --help
+```
+
+## 接入 dameng_cli
+
+在本项目目录构建后，使用插件管理器 `dm-cli` 安装和查看。插件 ID 为 `dm_upgrade_remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
+
+```sh
+cargo build --release --locked
+dm-cli install ./target/release/dm_upgrade_remind
+dm-cli show dm_upgrade_remind
+```
+
+运行评审时直接调用 `./target/release/dm_upgrade_remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade dm_upgrade_remind` 升级。
+
+## 选择版本
+
+在项目目录运行以下命令，查看内置的完整版本号。
+
+```sh
+cargo run --locked -- --list-versions
+```
+
+从列表中任选两个版本，将完整版本号连同构建标识一起传入。示例按升级方向指定低、高版本。
+
+```sh
+low='V8.1.4.80-Build(2025.07.28-285229)ENT Pack24'
+high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
+cargo run --locked -- --low-version "$low" --high-version "$high" --output review.md
+```
+
+报告记录两个版本和清单来源。它按参数名列出仅高版本有、仅低版本有、双方都有但默认值不同的参数。无法确认的默认值标为「待核实」。仅低版本清单有的参数，仍需结合版本说明核实是否废弃或改名。
+
+## 对照实例
+
+在同一条命令中加入源实例的 CSV，即可在报告中并列查看实例导出字段与版本默认值。
+
+```sh
+cargo run --locked -- --low-version "$low" --high-version "$high" \
+  --instance instance.csv --output instance-review.md
+```
+
+CSV 使用带表头的 UTF-8 编码，可带 BOM。参数名列为 `PARA_NAME` 或 `NAME`，两者选一。同一文件内参数名须唯一。其余列至少保留一列，报告保留这些列的原名和顺序。以下为格式示例。
+
+```csv
+PARA_NAME,PARA_VALUE,FILE_VALUE
+COMPATIBLE_MODE,2,2
+```
+
+目标版本须有内置清单。源实例的版本尚未收录时，仍可用完整源版本号和 CSV 对照目标，此时只生成实例对照表，低版本默认值标为「待核实」。
+
+同一参数即使在实例中已经调到了目标默认值，只要两个版本的默认值不同，仍会进入版本差异清单。反过来，实例单独调过的参数不会因此成为版本差异。清单供 DBA 选择升级验证项，不推断升级后的实例生效值，也不生成改参指令。
+
+## 配置、日志和报告文件
+
+经常评审同一对版本时，可复制随项目提供的[配置示例](config.example.toml)。示例已经选好两个内置版本。
+
+```sh
+cp config.example.toml my-review.toml
+cargo run --locked -- --config my-review.toml --output review.md --log-file review.log
+```
+
+未指定 `--config` 时，评审命令会读取当前目录中名为 `dm-upgrade-remind.toml` 的配置（如果存在）。命令行选项优先于同名配置项。配置文件内的相对路径以配置所在目录为起点，命令行提供的相对路径以当前目录为起点。`--list-versions` 可独立使用。
+
+| 配置项 | 命令行选项 | 用途 |
+| --- | --- | --- |
+| `low_version`、`high_version` | `--low-version`、`--high-version` | 指定评审的完整构建号 |
+| `instance` | `--instance` | 可选，读取实例导出 CSV |
+| `output` | `--output` | 将完整报告写入指定文件，成功时原子替换已有报告。默认输出到 stdout |
+| `log_file` | `--log-file` | 将日志追加到指定文件，默认输出到 stderr |
+| `log_level` | `--log-level` | 可选 `error`、`info`、`debug`。指定日志文件时默认为 `info`，其余情况下默认为 `error` |
+
+`info` 记录评审版本、报告去向和耗时，`debug` 还记录载入的参数和实例记录数量。运行失败时命令返回非零退出码，并在 stderr 显示原因。建议将评审结果写入文件时使用 `--output`，这样输入校验失败时仍能保留上一次报告。报告和日志的父目录须已存在。
+
+## 内置清单的来源
+
+当前收录 HWarm 64 位企业版 8.1.4.80 Pack24（830 个参数）和 8.1.4.116 Pack6（846 个参数）。两个版本的完整构建标识、发行包校验值和采集记录见[内置清单来源](catalogs/README.md)。
+
+用对应构建创建独立实例后，核对版本并读取以下字段；保留每个参数的记录，将 SQL NULL 标为「待核实」。源实例 CSV 中即使包含同名列，也只在实例对照表中展示。[达梦官方字段定义](https://eco.dameng.com/document/dm/zh-cn/pm/dm8-admin-manual-appendix2.html)
+
+```sql
+SELECT * FROM V$VERSION;
+SELECT PARA_NAME, DEFAULT_VALUE FROM V$DM_INI ORDER BY PARA_NAME;
+```
+
+## 测试与覆盖率
+
+安装 Rust、`cargo-llvm-cov` 和对应工具链的 LLVM 工具后，执行以下命令。行覆盖率低于 95% 时检查失败。
+
+```sh
+cargo test --locked
+cargo llvm-cov --locked --all-targets --fail-under-lines 95
+```
