@@ -75,8 +75,8 @@ def check(shell, args, setup, tool, managed=False):
 if __name__ == "__main__":
     exe = Path(sys.argv[1]).resolve()
     check("bash", ["--noprofile", "--norc", "-i"], 'eval "$(upgrade-remind --completions bash)"', exe)
-    check("zsh", ["-f", "-i"], "autoload -Uz compinit && compinit -D; source <(upgrade-remind --completions zsh)", exe)
-    check("zsh", ["-f", "-i"], "mkdir funcs; upgrade-remind --completions zsh > funcs/_upgrade-remind; fpath=($PWD/funcs $fpath); autoload -Uz compinit && compinit -D", exe)
+    check("zsh", ["-f", "-i"], "autoload -Uz compinit && compinit -i -D; source <(upgrade-remind --completions zsh)", exe)
+    check("zsh", ["-f", "-i"], "mkdir funcs; upgrade-remind --completions zsh > funcs/_upgrade-remind; fpath=($PWD/funcs $fpath); autoload -Uz compinit && compinit -i -D", exe)
     if "--dm" in sys.argv[2:]:
         check("bash", ["--noprofile", "--norc", "-i"], 'eval "$(dm completions bash)"', exe, managed=True)
-        check("zsh", ["-f", "-i"], "autoload -Uz compinit && compinit -D; source <(dm completions zsh)", exe, managed=True)
+        check("zsh", ["-f", "-i"], "autoload -Uz compinit && compinit -i -D; source <(dm completions zsh)", exe, managed=True)
