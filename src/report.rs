@@ -89,6 +89,14 @@ fn write_sources(out: &mut String, sources: &[[&str; 3]]) {
     section(out, "版本与来源", ["数据", "完整版本号", "来源"], sources);
 }
 
+fn default_label(value: Option<&str>) -> &str {
+    match value {
+        None => "待核实",
+        Some("") => "（空字符串）",
+        Some(text) => text,
+    }
+}
+
 const DEFAULT_HEADERS: [&str; 3] = ["参数名", "低版本默认值", "高版本默认值"];
 
 fn instance_header(out: &mut String, before: &[&str], columns: &[String], after: &[&str]) {
@@ -155,19 +163,22 @@ fn compare(
     {
         match a.cmp(b) {
             Ordering::Less => {
-                removed.push([a, before.unwrap_or("待核实")]);
+                removed.push([a, default_label(before)]);
                 low = low_tail;
             }
             Ordering::Greater => {
-                added.push([b, after.unwrap_or("待核实")]);
+                added.push([b, default_label(after)]);
                 high = high_tail;
             }
             Ordering::Equal => {
                 match (before, after) {
-                    (Some(old), Some(new)) if old != new => changed.push([a, old, new]),
+                    (Some(old), Some(new)) if old != new => {
+                        changed.push([a, default_label(before), default_label(after)])
+                    }
                     (Some(_), Some(_)) => {}
-                    (None, Some(value)) => missing_one.push([a, "待核实", value]),
-                    (Some(value), None) => missing_one.push([a, value, "待核实"]),
+                    (None, Some(_)) | (Some(_), None) => {
+                        missing_one.push([a, default_label(before), default_label(after)]);
+                    }
                     (None, None) => missing_both.push([a]),
                 }
                 low = low_tail;
@@ -177,11 +188,11 @@ fn compare(
     }
     removed.extend(
         low.iter()
-            .map(|&(name, value)| [name, value.unwrap_or("待核实")]),
+            .map(|&(name, value)| [name, default_label(value)]),
     );
     added.extend(
         high.iter()
-            .map(|&(name, value)| [name, value.unwrap_or("待核实")]),
+            .map(|&(name, value)| [name, default_label(value)]),
     );
 
     let unknown_detail = match (missing_one.len(), missing_both.len()) {
@@ -221,7 +232,7 @@ fn instance_default<'a>(entries: &mut &[Entry<'a>], name: &str) -> &'a str {
             Ordering::Greater => break,
             Ordering::Equal => {
                 *entries = tail;
-                return value.unwrap_or("待核实");
+                return default_label(value);
             }
         }
     }

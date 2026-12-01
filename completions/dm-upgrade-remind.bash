@@ -13,7 +13,7 @@ _dm_upgrade_remind() {
                 choices="$review --help -h"
                 [[ $current == -* ]] || mode=versions ;;
             import)
-                choices='--source-counts --help -h'
+                choices='--bundle --source-counts --help -h'
                 if [[ $current != -* ]]; then
                     mode=versions
                     local i
@@ -33,7 +33,7 @@ _dm_upgrade_remind() {
     case "$previous" in
         --source-counts) return 0 ;;
         --low-version|--high-version|--record-version|--import-defaults) mode=versions ;;
-        -i|--instance|-o|--output|-c|--config|--log-file) mode=files ;;
+        -i|--instance|-o|--output|-c|--config|--log-file|--bundle) mode=files ;;
         --log-level) mode=options; choices='error info debug' ;;
         --completions) mode=options; choices='bash zsh' ;;
     esac

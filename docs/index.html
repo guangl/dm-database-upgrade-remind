@@ -32,7 +32,7 @@
   </div></section>
   <div class="frame manual" id="manual">
     <nav class="contents" aria-label="使用手册目录"><strong>使用手册</strong>
-      <a href="#生成第一份报告">安装与首次评审</a><a href="#instance">对照实例 CSV</a>
+      <a href="#生成第一份报告">安装与首次评审</a><a href="#collect">采集未收录的构建</a><a href="#instance">对照实例 CSV</a>
       <a href="#pipes">管道与重定向</a><a href="#exit-status">退出码</a>
       <a href="#completion">Bash / Zsh 补全</a><a href="#项目资料">项目资料</a>
     </nav>
@@ -41,14 +41,19 @@
         <h2 id="生成第一份报告">生成第一份报告</h2>
         <p>从 <a href="https://github.com/guangl/dm-upgrade-remind/releases">GitHub Releases</a> 下载对应平台的压缩包，按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#下载校验和使用">发行包说明</a>核对 SHA-256 后解压。在解压目录运行以下命令。</p>
         <pre><code>./dm-upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md</code></pre>
-        <p>打开 <code>review.md</code> 先看差异计数和默认值变化，再查看仅目标清单有、仅源清单有及待核实的参数。短版本号对应多个构建时，从候选中复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
+        <p>打开 <code>review.md</code> 先看差异计数和默认值变化，再查看仅目标清单有、仅源清单有及待核实的参数。待核实项区分单侧和两侧缺值。短版本号对应多个构建时，从候选中复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
         <pre><code>./dm-upgrade-remind &#92;
   --low-version 'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24' &#92;
   --high-version 'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6' &#92;
   --output review.md</code></pre>
       </section>
+      <section aria-labelledby="collect"><h2 id="collect">采集未收录的构建</h2>
+        <p>在装有 dmPython 的机器上，从解压目录运行只读采集脚本。将示例中的主机、端口和账号替换为实际值。采集包可以复制到评审机导入。</p>
+        <pre><code>python3 scripts/collect_defaults.py --host localhost --port 5236 --user review_reader -o defaults.dmbundle
+./dm-upgrade-remind import --bundle defaults.dmbundle</code></pre>
+      </section>
       <section aria-labelledby="instance"><h2 id="instance">对照实例 CSV</h2>
-        <p>将源实例的 <code>V$DM_INI</code> 导出为 UTF-8 CSV，表头包含 <code>PARA_NAME</code> 或 <code>NAME</code>，再加至少一个值列。下面的示例把实例值 <code>0</code> 加入对照表，版本默认值仍取自内置清单。</p>
+        <p>将源实例的 <code>V$DM_INI</code> 导出为 UTF-8 CSV，表头包含 <code>PARA_NAME</code> 或 <code>NAME</code>，再加至少一个值列。下面的示例把实例值 <code>0</code> 放到默认值变化 <code>1 → 0</code> 的同一行。</p>
         <pre><code>printf '%s&#92;n' 'NAME,PARA_VALUE' 'CAST_DIGIT_MODE,0' &gt; instance.csv
 ./dm-upgrade-remind --config config.example.toml &#92;
   --instance instance.csv --output instance-review.md</code></pre>
