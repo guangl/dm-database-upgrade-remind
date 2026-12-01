@@ -110,6 +110,35 @@ fn compares_two_listed_versions_offline() {
 }
 
 #[test]
+fn short_versions_resolve_to_exact_builds_and_report_every_ambiguous_match() {
+    let f = Fixture::new();
+    let (low, high) = listed_versions(&f);
+    let exact = success(f.run(&["compare", &low, &high]));
+    assert_eq!(success(f.run(&["compare", "8.1.4.80", "8.1.4.116"])), exact);
+    f.write(
+        "short.toml",
+        "low_version = 'v8.1.4.080'\nhigh_version = '8.1.4.116'\n",
+    );
+    assert_eq!(success(f.run(&["--config", "short.toml"])), exact);
+    fails(f.run(&["compare", "8.1.4.80", &low]), "版本号相同");
+    fails(f.run(&["compare", "8.1.4.8", &high]), "未匹配到已知构建");
+
+    let other_pack = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack7";
+    success(f.run(&["add", other_pack]));
+    f.write("review.md", "previous");
+    let result = f.run(&["compare", &low, "8.1.4.116", "-o", "review.md"]);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(error.contains(&high) && error.contains(other_pack));
+    assert_eq!(
+        fs::read_to_string(f.0.join("review.md")).unwrap(),
+        "previous"
+    );
+    assert_eq!(success(f.run(&["compare", &low, &high])), exact);
+}
+
+#[test]
 fn adds_export_to_catalog_review() {
     let fixture = Fixture::new();
     let (low, high) = listed_versions(&fixture);
@@ -280,10 +309,10 @@ fn reports_verified_hwarm_pack24_to_pack6_changes() {
             .contains("默认值变化 2 项，仅目标清单有 19 项，仅源清单有 3 项，默认值待核实 42 项。")
     );
     let (_, details) = output.split_once("## 默认值不同").unwrap();
-    let (changed, rest) = details.split_once("## 仅目标清单有").unwrap();
+    let (changed, rest) = details.split_once("## 版本与来源").unwrap();
+    let (_, rest) = rest.split_once("## 仅目标清单有").unwrap();
     let (added, rest) = rest.split_once("## 仅源清单有").unwrap();
-    let (removed, rest) = rest.split_once("## 默认值待核实").unwrap();
-    let (unknown, _) = rest.split_once("## 版本与来源").unwrap();
+    let (removed, unknown) = rest.split_once("## 默认值待核实").unwrap();
     let count_rows = |section: &str| {
         section
             .lines()
@@ -828,6 +857,8 @@ fn source_counts_gate_import_and_upgrade_existing_unverified_snapshots() {
         "NAME,DEFAULT_VALUE\nTEST_NULL,\nCAST_DIGIT_MODE,0\n",
     );
     success(f.run(&["add", new]));
+    assert!(detail().lines().any(|line| line.starts_with(new)
+        && line.ends_with(&format!("upgrade-remind import '{new}' defaults.csv"))));
     for counts in ["830,830,42", "2,1,1", "2,2,0"] {
         fails(import(counts), "采集统计不匹配");
         assert!(detail().contains(&format!("{new}\t仅登记 · 缺清单")));
@@ -838,6 +869,15 @@ fn source_counts_gate_import_and_upgrade_existing_unverified_snapshots() {
     let raw = success(f.run(&["import", new, "defaults.csv"]));
     assert!(raw.contains("2 项默认参数（唯一参数名 2，NULL 1）"));
     assert!(raw.contains("清单完整性未核实"));
+    assert!(
+        detail()
+            .lines()
+            .any(|line| line.starts_with(new) && line.ends_with("可比较"))
+    );
+    assert_eq!(
+        success(f.run(&["compare", "8.1.4.80", "8.1.4.120"])),
+        success(f.run(&["compare", &low, new]))
+    );
     let listing = detail();
     assert!(listing.contains(&format!("{low}\t内置清单\t830\tHWarm")));
     assert!(listing.contains(&format!("{new}\t已导入\t2\t—\t清单完整性未核实")));

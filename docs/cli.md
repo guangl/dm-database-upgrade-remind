@@ -1,6 +1,6 @@
 # dm-upgrade-remind 命令参考
 
-`dm-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时只需两个完整版本号，要核对源实例的现状时再提供一份 CSV。
+`dm-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时可使用四段短版本号或完整构建号，要核对源实例的现状时再提供一份 CSV。
 
 ## 日常命令
 
@@ -8,12 +8,12 @@
 upgrade-remind add "$build"
 upgrade-remind import "$build" defaults.csv
 upgrade-remind list
-upgrade-remind compare "$low" "$build" -o review.md
+upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md
 ```
 
-交互终端的 `list` 显示完整构建号、清单状态、参数数、已知平台及完整性。仅登记的构建需要先导入清单才能作为比较目标。重定向或管道中默认每行一个版本号，使用 `list --details` 可输出带表头的制表符分隔详情。
+交互终端的 `list` 显示完整构建号、清单状态、参数数、已知平台及完整性。已有清单的行标为「可比较」。仅登记的行给出带完整构建号的导入命令，将 defaults.csv 换为实际文件即可。重定向或管道中默认每行一个版本号，使用 `list --details` 可输出带表头的制表符分隔详情。
 
-导入 CSV 时会同时登记构建号。`upgrade-remind help import` 可查看该命令的参数。
+短版本号在内置、已导入和仅登记的构建中匹配四段数字。匹配多个构建时会列出全部候选，请指定完整构建号。报告始终记录完整构建号。登记和导入均使用完整构建号。导入 CSV 时会同时登记构建号。`upgrade-remind help import` 可查看该命令的参数。
 
 ## 从两个版本开始
 
@@ -95,7 +95,7 @@ printf '%s\n' 'PARA_NAME,PARA_VALUE,FILE_VALUE' 'CAST_DIGIT_MODE,0,0' > example-
 
 CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或 `NAME`）和至少一个其他字段，并至少有一行数据。表头和参数名去除首尾空白后，按 ASCII 大小写不敏感匹配。列名和参数名均须唯一。导出值保留原列名与顺序，含逗号、引号或换行的字段按 CSV 规则加引号。报告中的「（空字段）」表示实例导出单元格为空，「清单无此项」表示在对应版本清单中没有该参数名，「待核实」表示无法确认版本默认值。
 
-源、目标都须使用完整构建号，工具会在生成报告前校验格式。目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
+源、目标均可使用完整构建号，或使用能唯一匹配已知构建的四段短版本号。目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
 
 ## Linux shell 脚本
 
@@ -141,8 +141,8 @@ source <(upgrade-remind --completions zsh)
 
 | 命令行 | TOML 字段 | 用法和默认行为 |
 | --- | --- | --- |
-| `--low-version VERSION` | `low_version` | 评审必填。指定低版本或源实例的完整版本号。 |
-| `--high-version VERSION` | `high_version` | 评审必填。指定已收录的目标高版本完整版本号。 |
+| `--low-version VERSION` | `low_version` | 评审必填。指定源版本的短版本号或完整构建号。 |
+| `--high-version VERSION` | `high_version` | 评审必填。指定已收录目标版本的短版本号或完整构建号。 |
 | `--instance FILE` | `instance` | 可选。读取 `V$DM_INI` CSV 并附上实例对照表。`-` 表示标准输入。 |
 | `--output FILE` | `output` | 可选。默认或指定 `-` 时将 Markdown 报告写到标准输出。指定文件时，整份报告写成后原子替换目标。 |
 | `--log-file FILE` | `log_file` | 可选。将日志追加到文件，默认写到标准错误。 |

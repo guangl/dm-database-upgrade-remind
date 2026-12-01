@@ -80,7 +80,7 @@ enum Action {
         #[arg(long)]
         details: bool,
     },
-    /// 对比两个构建并输出 Markdown 评审
+    /// 用四段短版本号或完整构建号比较两个版本，输出 Markdown 评审
     Compare {
         #[arg(conflicts_with = "low_version", add = ArgValueCompleter::new(completion::builds))]
         low: Option<String>,
@@ -162,19 +162,17 @@ fn compare(
     instance_path: Option<&Path>,
     logger: &mut logging::Logger,
 ) -> Result<String, Failure> {
-    let parse = |label, number: &str| {
-        releases::parse(number).map_err(|e| Failure::Usage(format!("{label} {number:?} 无效：{e}")))
-    };
-    let low_build = parse("源构建号", low_number)?;
-    let high_build = parse("目标构建号", high_number)?;
+    let (low_build, high_build) = releases::resolve_pair(low_number, high_number)?;
+    let low_number = low_build.number();
+    let high_number = high_build.number();
     if low_build == high_build {
         return Err(Failure::Runtime("低版本和高版本的版本号相同".into()));
     }
     let missing = |n: &str| format!("未收录版本 {n}。可用 --import-defaults 导入默认参数");
-    let high = defaults::find(&high_build)?.ok_or_else(|| missing(high_number))?;
+    let high = defaults::find(&high_build)?.ok_or_else(|| missing(&high_number))?;
     let low = defaults::find(&low_build)?;
     if low.is_none() && instance_path.is_none() {
-        return Err(missing(low_number).into());
+        return Err(missing(&low_number).into());
     }
     let high_entries = high.entries();
     let low_entries = low.as_ref().map(defaults::Snapshot::entries);
@@ -204,13 +202,13 @@ fn compare(
             .as_deref()
             .zip(low_source.as_deref())
             .map(|(defaults, source)| report::Version {
-                number: low_number,
+                number: &low_number,
                 verified: low.as_ref().is_some_and(defaults::Snapshot::verified),
                 source,
                 defaults,
             }),
         report::Version {
-            number: high_number,
+            number: &high_number,
             verified: high.verified(),
             source: &high.source(),
             defaults: &high_entries,
@@ -218,7 +216,7 @@ fn compare(
         instance
             .as_ref()
             .map(|(source, data)| report::InstanceExport {
-                version: low_number,
+                version: &low_number,
                 source,
                 data,
             }),

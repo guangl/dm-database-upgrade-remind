@@ -40,9 +40,8 @@
       <section aria-labelledby="生成第一份报告">
         <h2 id="生成第一份报告">生成第一份报告</h2>
         <p>从 <a href="https://github.com/guangl/dm-upgrade-remind/releases">GitHub Releases</a> 下载对应平台的压缩包，按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#下载校验和使用">发行包说明</a>核对 SHA-256 后解压。在解压目录运行以下命令。</p>
-        <pre><code>./dm-upgrade-remind --list-versions
-./dm-upgrade-remind --config config.example.toml --output review.md</code></pre>
-        <p>打开 <code>review.md</code> 先看差异计数和默认值变化，再查看仅目标清单有、仅源清单有及待核实的参数。要更换评审对象，从版本列表复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
+        <pre><code>./dm-upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md</code></pre>
+        <p>打开 <code>review.md</code> 先看差异计数和默认值变化，再查看仅目标清单有、仅源清单有及待核实的参数。短版本号对应多个构建时，从候选中复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
         <pre><code>./dm-upgrade-remind &#92;
   --low-version 'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24' &#92;
   --high-version 'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6' &#92;

@@ -85,7 +85,11 @@ fn section<const N: usize>(out: &mut String, title: &str, headers: [&str; N], ro
     }
 }
 
-fn compare(out: &mut String, mut low: &[Entry<'_>], mut high: &[Entry<'_>]) {
+fn write_sources(out: &mut String, sources: &[[&str; 3]]) {
+    section(out, "版本与来源", ["数据", "完整版本号", "来源"], sources);
+}
+
+fn compare(out: &mut String, mut low: &[Entry<'_>], mut high: &[Entry<'_>], sources: &[[&str; 3]]) {
     let mut added = Vec::new();
     let mut removed = Vec::new();
     let mut changed = Vec::new();
@@ -127,6 +131,7 @@ fn compare(out: &mut String, mut low: &[Entry<'_>], mut high: &[Entry<'_>]) {
         changed.len(), added.len(), removed.len(), unknown.len()).unwrap();
     let headers = ["参数名", "低版本默认值", "高版本默认值"];
     section(out, "默认值不同", headers, &changed);
+    write_sources(out, sources);
     section(out, "仅目标清单有", ["参数名", "高版本默认值"], &added);
     section(out, "仅源清单有", ["参数名", "低版本默认值"], &removed);
     section(out, "默认值待核实", headers, &unknown);
@@ -167,11 +172,6 @@ pub fn render(
             .unwrap();
         }
     }
-    if let Some(low) = &low {
-        compare(&mut out, low.defaults, high.defaults);
-    } else {
-        out.push_str("\n## 评审摘要\n\n源构建缺少默认参数清单，本次仅提供实例对照。\n");
-    }
     let mut sources = Vec::with_capacity(3);
     if let Some(low) = &low {
         sources.push(["低版本默认参数清单", low.number, low.source]);
@@ -180,12 +180,12 @@ pub fn render(
     if let Some(export) = &instance {
         sources.push(["源实例 CSV", export.version, export.source]);
     }
-    section(
-        &mut out,
-        "版本与来源",
-        ["数据", "完整版本号", "来源"],
-        &sources,
-    );
+    if let Some(low) = &low {
+        compare(&mut out, low.defaults, high.defaults, &sources);
+    } else {
+        out.push_str("\n## 评审摘要\n\n源构建缺少默认参数清单，本次仅提供实例对照。\n");
+        write_sources(&mut out, &sources);
+    }
 
     if let Some(export) = instance {
         out.push_str("\n## 实例 CSV 对照\n\n");
@@ -374,7 +374,7 @@ mod tests {
             (&entries[..], &[][..], "仅源清单有"),
         ] {
             let mut out = String::new();
-            compare(&mut out, low, high);
+            compare(&mut out, low, high, &[]);
             let relevant = out
                 .split_once(&format!("## {title}"))
                 .unwrap()
