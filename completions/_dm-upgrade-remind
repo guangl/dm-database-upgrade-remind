@@ -17,6 +17,7 @@ _arguments \
     '--log-file[日志文件]:文件:_files' \
     '--log-level[最低日志级别]:级别:(error info debug)' \
     '--list-versions[列出内置版本]' \
+    '--import-defaults[导入默认参数清单]:完整构建号: :CSV:_files' \
     '--record-version[手动登记完整构建号]:完整构建号:' \
     '--list-known-versions[列出所有已知构建]' \
     '--install-data[安装参数库]' \

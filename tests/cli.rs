@@ -813,3 +813,71 @@ fn corrupt_manual_history_is_preserved() {
     fails(result, "版本记录无效");
     assert_eq!(fs::read_to_string(path).unwrap(), "broken\n");
 }
+
+#[test]
+fn imports_persistent_defaults_and_compares_both_directions() {
+    let f = Fixture::new();
+    let (low, _) = listed_versions(&f);
+    let new = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    let alias = "v8.1.4.120-build(2026.10.12-099)ent pack02";
+    f.write("one.csv", "\u{feff}PARA_NAME,DEFAULT_VALUE\r\nCAST_DIGIT_MODE,7\r\nTEST_NULL,\r\nTEST_TEXT,\" hello,world \"\r\n");
+    let import = |v: &str, path: &str| f.run(&["--import-defaults", v, path]);
+    assert!(success(import(new, "one.csv")).contains("3 项"));
+    fs::remove_file(f.0.join("one.csv")).unwrap();
+    assert!(success(f.run(&["--list-known-versions"])).contains(new));
+    assert!(success(f.run(&["--record-version", alias])).contains("重复"));
+    f.write(
+        "two.csv",
+        "NAME,DEFAULT_VALUE\nTEST_TEXT,\" hello,world \"\nTEST_NULL,\nCAST_DIGIT_MODE,7\n",
+    );
+    assert!(success(import(alias, "two.csv")).contains("相同清单"));
+    f.write("bad.csv", "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,9\n");
+    fails(import(new, "bad.csv"), "不同");
+    let report = success(f.run(&["--low-version", &low, "--high-version", alias]));
+    assert!(report.contains("| CAST_DIGIT_MODE | 1 | 7 |"));
+    assert!(report.contains("| TEST_NULL | 待核实 |"));
+    assert!(report.contains("&nbsp;hello,world&nbsp;"));
+    let reverse = success(f.run(&["--low-version", new, "--high-version", &low]));
+    assert!(reverse.contains("| CAST_DIGIT_MODE | 7 | 1 |"));
+    fails(
+        f.run(&["--low-version", new, "--high-version", alias]),
+        "相同",
+    );
+    fails(import(new, "export.csv"), "DEFAULT_VALUE");
+    fails(import(&low, "two.csv"), "不同");
+    let origin = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("catalogs/8.1.4.80-pack24.csv");
+    assert!(success(import(&low, origin.to_str().unwrap())).contains("相同清单"));
+}
+
+#[test]
+fn invalid_default_exports_leave_registered_build_without_a_snapshot() {
+    let f = Fixture::new();
+    let (low, _) = listed_versions(&f);
+    let new = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    success(f.run(&["--record-version", new]));
+    for (csv, error) in [
+        ("PARA_NAME,PARA_VALUE\nA,1\n", "DEFAULT_VALUE"),
+        ("NAME,DEFAULT_VALUE\nA,1\na,2\n", "重复"),
+        ("NAME,DEFAULT_VALUE\na/b,1\n", "无效"),
+        ("NAME,DEFAULT_VALUE\n", "记录"),
+    ] {
+        f.write("defaults.csv", csv);
+        fails(f.run(&["--import-defaults", new, "defaults.csv"]), error);
+        fails(
+            f.run(&["--low-version", &low, "--high-version", new]),
+            "未收录",
+        );
+    }
+    f.write("defaults.csv", "NAME,DEFAULT_VALUE\nA,001\n");
+    let input = fs::File::open(f.0.join("defaults.csv")).unwrap();
+    assert!(
+        success(
+            f.command()
+                .args(["--import-defaults", new, "-"])
+                .stdin(input)
+                .output()
+                .unwrap()
+        )
+        .contains("已导入")
+    );
+}

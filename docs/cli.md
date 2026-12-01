@@ -31,7 +31,24 @@ high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
 
 内置构建和过去手动登记的构建共同参与去重。首次遇到某个版别（如 ENT）会建立该版别的基线。同一版别内依次比较四段数字版本号、构建日期、构建流水号和 Pack 数字。省略 Pack 和显式 Pack0 分别记录。输入可带首尾空白，大小写及数字前导零不影响身份。高于该版别已知最高构建时显示新旧两个版本，低于最高的首次登记作为旧版补录，再次登记同一构建显示「重复」。
 
-`--list-known-versions` 按版别和版本升序列出所有已知构建。手动记录保存在 dm-cli 数据目录下的 `dm-upgrade-remind/manual-versions.txt`。生成参数评审报告仍用 `--list-versions` 查看有默认参数清单的构建。
+`--list-known-versions` 按版别和版本升序列出所有已知构建。手动记录保存在 dm-cli 数据目录下的 `dm-upgrade-remind/manual-versions.txt`。`--list-versions` 只列随程序提供的参数清单。
+
+## 导入一个构建的默认参数
+
+在对应构建的实例核对 `SELECT * FROM V$VERSION`，并将下列查询的全部结果导出为带表头的 UTF-8 CSV。保留字符串原值，SQL NULL 导出为空字段，报告将其显示为「待核实」。此 CSV 格式将空字符串也视为待核实。
+
+```sql
+SELECT PARA_NAME AS NAME, DEFAULT_VALUE
+FROM V$DM_INI
+ORDER BY PARA_NAME;
+```
+
+```sh
+"$tool" --import-defaults "$build" defaults.csv
+"$tool" --low-version "$low" --high-version "$build" --output review.md
+```
+
+`build` 填完整构建号，`low` 填另一个已有清单的构建号。导入后可在其他工作目录按构建号使用。可以先登记版本再导入，也可以直接导入。CSV 路径写成 `-` 可读标准输入。相同参数及默认值重复导入会返回成功；同一构建有冲突时保留先前的清单并报错。导入的 CSV 存放在插件数据目录的 `defaults/` 下，供本机 CLI 评审使用。随发行包提供的 DuckDB 快照保留内置数据。
 
 ## 对照源实例
 
@@ -45,7 +62,7 @@ printf '%s\n' 'PARA_NAME,PARA_VALUE,FILE_VALUE' 'CAST_DIGIT_MODE,0,0' > example-
 
 CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或 `NAME`）和至少一个其他字段，并至少有一行数据。表头和参数名去除首尾空白后，按 ASCII 大小写不敏感匹配。列名和参数名均须唯一。导出值保留原列名与顺序，含逗号、引号或换行的字段按 CSV 规则加引号。报告中的「（空字段）」表示实例导出单元格为空，「清单无此项」表示在对应版本清单中没有该参数名，「待核实」表示无法确认版本默认值。
 
-目标版本须已收录。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
+目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
 
 ## 管道输入和输出
 

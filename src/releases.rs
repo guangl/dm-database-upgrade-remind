@@ -17,6 +17,19 @@ pub struct Build {
     pack: Option<u32>,
 }
 
+impl Build {
+    pub fn number(&self) -> String {
+        let [a, b, c, d] = self.version;
+        let pack = self.pack.map(|p| format!(" Pack{p}")).unwrap_or_default();
+        format!(
+            "V{a}.{b}.{c}.{d}-Build({}-{}){}{pack}",
+            self.date.format("%Y.%m.%d"),
+            self.revision,
+            self.edition
+        )
+    }
+}
+
 pub fn parse(raw: &str) -> Result<Build, String> {
     let text = raw.trim().to_ascii_uppercase();
     if text.chars().any(char::is_control) {
@@ -76,12 +89,13 @@ fn read_history(dir: &Path) -> io::Result<String> {
     }
 }
 
-fn known(history: &str) -> Result<BTreeMap<Build, &str>, String> {
+fn known<'a>(history: &'a str, imported: &'a [String]) -> Result<BTreeMap<Build, &'a str>, String> {
     let mut known = BTreeMap::new();
     for number in crate::catalog::CATALOGS
         .iter()
         .map(|c| c.number)
         .chain(history.lines())
+        .chain(imported.iter().map(String::as_str))
     {
         let key = parse(number).map_err(|err| format!("版本记录无效 {number:?}：{err}"))?;
         known.entry(key).or_insert(number);
@@ -93,7 +107,7 @@ pub fn list(dir: &Path) -> Result<String, String> {
     let history =
         read_history(dir).map_err(|e| format!("读取 {} 失败：{e}", dir.join(HISTORY).display()))?;
     let mut list = String::new();
-    for number in known(&history)?.into_values() {
+    for number in known(&history, &crate::defaults::local_numbers(dir)?)?.into_values() {
         list.push_str(number);
         list.push('\n');
     }
@@ -113,7 +127,8 @@ pub fn record(dir: &Path, build: Build, number: &str) -> Result<String, String> 
         .map_err(failure)?;
     lock.lock().map_err(failure)?;
     let history = read_history(dir).map_err(failure)?;
-    let known = known(&history)?;
+    let imported = crate::defaults::local_numbers(dir)?;
+    let known = known(&history, &imported)?;
     if let Some(existing) = known.get(&build) {
         return Ok(format!("已知构建（重复）：{existing}\n"));
     }

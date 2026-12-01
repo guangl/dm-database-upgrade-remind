@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 新增 `--import-defaults BUILD CSV`，可以按完整构建号保存默认参数并用于离线升级评审。
+
 - 新增 `--record-version` 和 `--list-known-versions`，可离线登记手动获知的达梦构建、比较版本顺序并去重。
 
 - 增加 Linux ARM64（静态链接 musl）预编译包，随其他平台一起提供 SHA-256 校验。

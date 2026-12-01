@@ -1,5 +1,6 @@
 mod catalog;
 mod config;
+mod defaults;
 mod input;
 mod logging;
 mod manager;
@@ -68,6 +69,9 @@ struct Args {
     /// 手动登记达梦完整构建号，与同版别的已知构建比较并去重
     #[arg(long, exclusive = true, value_name = "BUILD")]
     record_version: Option<String>,
+    /// 导入一个构建的默认参数 CSV（- 表示标准输入）
+    #[arg(long, exclusive = true, num_args = 2, value_names = ["BUILD", "CSV"])]
+    import_defaults: Option<Vec<String>>,
     /// 列出内置和手动登记的已知构建
     #[arg(long, exclusive = true)]
     list_known_versions: bool,
@@ -115,12 +119,17 @@ fn compare(
     if low_number == high_number {
         return Err("低版本和高版本的版本号相同".into());
     }
-    let high = catalog::find(high_number)?;
-    let low = match catalog::find(low_number) {
-        Ok(entry) => Some(entry),
-        Err(_) if instance_path.is_some() => None,
-        Err(err) => return Err(err),
-    };
+    let missing = |n: &str| format!("未收录版本 {n}。可用 --import-defaults 导入默认参数");
+    let high = defaults::find(high_number)?.ok_or_else(|| missing(high_number))?;
+    let low = defaults::find(low_number)?;
+    if low.is_none() && instance_path.is_none() {
+        return Err(missing(low_number));
+    }
+    if releases::parse(low_number).ok() == releases::parse(high_number).ok() {
+        return Err("低版本和高版本的版本号相同".into());
+    }
+    let high_entries = high.entries();
+    let low_entries = low.as_ref().map(defaults::Snapshot::entries);
     let instance = instance_path
         .map(|path| {
             read_instance(path).map(|data| {
@@ -135,23 +144,26 @@ fn compare(
         .transpose()?;
     logger.debug(&format!(
         "已载入默认清单：低版本 {}，高版本 {} 项；实例 CSV {} 条记录",
-        low.map_or_else(
-            || "未收录".into(),
-            |entry| format!("{} 项", entry.defaults.len())
-        ),
-        high.defaults.len(),
+        low_entries
+            .as_ref()
+            .map_or_else(|| "未收录".into(), |entry| format!("{} 项", entry.len())),
+        high_entries.len(),
         instance.as_ref().map_or(0, |(_, data)| data.rows.len())
     ))?;
+    let low_source = low.as_ref().map(defaults::Snapshot::source);
     Ok(report::render(
-        low.map(|entry| report::Version {
-            number: entry.number,
-            source: entry.source,
-            defaults: entry.defaults,
-        }),
+        low_entries
+            .as_deref()
+            .zip(low_source.as_deref())
+            .map(|(defaults, source)| report::Version {
+                number: low_number,
+                source,
+                defaults,
+            }),
         report::Version {
-            number: high.number,
-            source: high.source,
-            defaults: high.defaults,
+            number: high_number,
+            source: &high.source(),
+            defaults: &high_entries,
         },
         instance
             .as_ref()
@@ -215,6 +227,17 @@ fn run(args: Args) -> Result<(), Failure> {
         return output::write_report(None, &list);
     }
 
+    if let Some(values) = args.import_defaults {
+        let build = releases::parse(&values[0]).map_err(Failure::Usage)?;
+        let csv = &values[1];
+        let message = if csv == "-" {
+            defaults::import(&build, io::stdin().lock())?
+        } else {
+            let file = File::open(csv).map_err(|err| format!("无法打开 {csv}：{err}"))?;
+            defaults::import(&build, file)?
+        };
+        return output::write_report(None, &message);
+    }
     if let Some(number) = args.record_version {
         let build = releases::parse(&number).map_err(Failure::Usage)?;
         let message = releases::record(&manager::plugin_data_dir()?, build, number.trim())?;
