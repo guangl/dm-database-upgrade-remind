@@ -1,3 +1,6 @@
+mod notes;
+
+use crate::input::Instance;
 use crate::report::{Group, Writer};
 use std::fmt::Write;
 
@@ -21,7 +24,8 @@ impl Group {
     }
 }
 
-pub struct Page {
+pub struct Page<'a> {
+    notes: notes::Notes<'a>,
     body: String,
     table: String,
     sources: String,
@@ -29,8 +33,8 @@ pub struct Page {
     instance_rows: Option<usize>,
 }
 
-impl Page {
-    pub fn new(low: &str, high: &str, instance_rows: Option<usize>) -> Self {
+impl<'a> Page<'a> {
+    pub fn new(low: &str, high: &str, instance: Option<&'a Instance>) -> Self {
         let mut body = String::from(
             r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>达梦数据库升级参数评审</title><style>"#,
@@ -51,7 +55,8 @@ impl Page {
             table: String::new(),
             sources: String::new(),
             is_source: false,
-            instance_rows,
+            notes: notes::Notes::new(low, high, instance),
+            instance_rows: instance.map(|data| data.rows.len()),
         }
     }
 
@@ -68,7 +73,7 @@ impl Page {
     }
 }
 
-impl Writer for Page {
+impl Writer for Page<'_> {
     fn notice(&mut self, message: &str) {
         write!(self.body, "<p class=\"notice\">{}</p>", escape(message)).unwrap();
     }
@@ -88,7 +93,7 @@ impl Writer for Page {
         if let Some(rows) = self.instance_rows {
             self.metric(Group::Instance, "实例 CSV 对照", rows);
         }
-        self.body.push_str(r#"</div><div class="controls" hidden><label for="query">查询参数</label><input type="search" id="query" placeholder="输入参数名或片段" autocomplete="off" spellcheck="false"><button type="button" id="reset">清除筛选</button><output id="matches" aria-live="polite"></output></div><p id="empty" hidden>没有匹配的记录</p>"#);
+        self.body.push_str(r#"</div><div class="controls" hidden><label for="query">查询参数</label><input type="search" id="query" placeholder="输入参数名或说明关键词" autocomplete="off" spellcheck="false"><button type="button" id="reset">清除筛选</button><output id="matches" aria-live="polite"></output></div><p id="empty" hidden>没有匹配的记录</p>"#);
     }
 
     fn section(&mut self, group: Group, title: &str, rows: usize) {
@@ -115,6 +120,12 @@ impl Writer for Page {
 
     fn row<'a>(&mut self, fields: impl IntoIterator<Item = &'a str>) {
         self.table.push_str("<tr>");
+        let mut fields = fields.into_iter();
+        if !self.is_source
+            && let Some(name) = fields.next()
+        {
+            self.notes.write_cell(&mut self.table, name);
+        }
         for field in fields {
             write!(self.table, "<td>{}</td>", escape(field)).unwrap();
         }

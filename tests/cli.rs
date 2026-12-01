@@ -1168,9 +1168,7 @@ fn html_review_uses_the_configured_suffix_and_escapes_instance_cells() {
     assert!(page.starts_with("<!doctype html>"));
     assert!(page.contains(&low) && page.contains(&high));
     assert!(page.contains("实例 CSV · &lt;field&gt;</th>"));
-    assert!(
-        page.contains("<td>CAST_DIGIT_MODE</td><td>1</td><td>0</td><td>&lt;&amp;value&gt;</td>")
-    );
+    assert!(page.contains("</details></td><td>1</td><td>0</td><td>&lt;&amp;value&gt;</td>"));
     assert!(page.contains("id=\"sources\""));
     assert!(page.contains("data-group=\"unknown\""));
     assert!(page.contains("data-group=\"instance\""));
@@ -1178,9 +1176,5 @@ fn html_review_uses_the_configured_suffix_and_escapes_instance_cells() {
     let page = run("V8.1.4.120-Build(2026.10.12-99)ENT Pack2");
     assert!(page.contains("源构建缺少默认参数清单"));
     assert!(!page.contains("data-group=\"changed\""));
-    assert!(
-        page.contains(
-            "<td>CAST_DIGIT_MODE</td><td>&lt;&amp;value&gt;</td><td>待核实</td><td>0</td>"
-        )
-    );
+    assert!(page.contains("</details></td><td>&lt;&amp;value&gt;</td><td>待核实</td><td>0</td>"));
 }

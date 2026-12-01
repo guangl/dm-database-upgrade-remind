@@ -6,7 +6,9 @@
     section,
     count: section.querySelector('small'),
     rows: Array.from(section.querySelector('tbody').rows, row => ({
-      row, name: row.cells[0].textContent.toLowerCase()
+      row,
+      keywords: Array.from(row.cells[0].querySelectorAll('summary, .description'),
+        element => element.textContent.toLowerCase())
     }))
   }));
   let category = '';
@@ -17,8 +19,8 @@
     for (const { section, count, rows } of sections) {
       const selected = !category || section.dataset.group === category;
       let found = 0;
-      for (const { row, name } of rows) {
-        const match = selected && name.includes(needle);
+      for (const { row, keywords } of rows) {
+        const match = selected && keywords.some(text => text.includes(needle));
         row.hidden = !match;
         if (match) found++;
       }

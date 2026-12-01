@@ -55,6 +55,11 @@ td, th { padding: .52rem .85rem; border-bottom: 1px solid #e6ebe6; white-space: 
 th { background: #eaf0e9; color: var(--muted); font-size: .8rem; }
 td { font: .83rem/1.55 var(--mono); vertical-align: top; }
 td:first-child { font-weight: 600; }
+td details { max-width: 60ch; }
+td summary { cursor: pointer; color: var(--green); }
+td summary:hover { text-decoration: underline; }
+td details p { margin: .6rem 0 .15rem; font: normal .9rem/1.65 system-ui, sans-serif; }
+td details small { display: block; margin: 0 0 .4rem; font: normal .75rem/1.5 system-ui, sans-serif; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: #f4f8f2; }
 #sources td { min-width: 10em; }

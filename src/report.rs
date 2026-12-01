@@ -331,7 +331,7 @@ pub fn render(
         let mut page = crate::html::Page::new(
             source,
             high.number,
-            instance.as_ref().map(|export| export.data.rows.len()),
+            instance.as_ref().map(|export| export.data),
         );
         let summary = write_review(&mut page, low, high, instance);
         (page.finish(), summary)

@@ -41,7 +41,7 @@
         <h2 id="生成第一份报告">生成第一份报告</h2>
         <p>从 <a href="https://github.com/guangl/dm-upgrade-remind/releases">GitHub Releases</a> 下载对应平台的压缩包，按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#下载校验和使用">发行包说明</a>核对 SHA-256 后解压。在解压目录运行以下命令。</p>
         <pre><code>./upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.html</code></pre>
-        <p>用浏览器打开 <code>review.html</code>，点击摘要数字筛选类别，输入参数名或片段查询。需要 Markdown 时可输出到 <code>review.md</code>。待核实项区分单侧和两侧缺值。短版本号对应多个构建时，从候选中复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
+        <p>用浏览器打开 <code>review.html</code>，点击摘要数字筛选类别，输入参数名或中文用途查询。点击参数名可展开说明并查看出处。需要 Markdown 时可输出到 <code>review.md</code>。待核实项区分单侧和两侧缺值。短版本号对应多个构建时，从候选中复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
         <pre><code>./dm-upgrade-remind &#92;
   --low-version 'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24' &#92;
   --high-version 'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6' &#92;

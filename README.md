@@ -17,7 +17,7 @@
 ./upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.html
 ```
 
-用浏览器打开 `review.html`，点击差异类别即可筛选，再输入参数名或片段查询。整份报告可离线打开。Windows PowerShell 中使用 `.\upgrade-remind.exe`。需要 Markdown 时，将输出文件名改为 `review.md`。
+用浏览器打开 `review.html`，点击差异类别即可筛选，可输入参数名或中文用途查询。点击参数名可展开说明，查看取值含义和出处。整份报告可离线打开。Windows PowerShell 中使用 `.\upgrade-remind.exe`。需要 Markdown 时，将输出文件名改为 `review.md`。
 
 ## upgrade-remind 短命令
 
