@@ -59,18 +59,19 @@ git push origin "v${version}"
 gh run list --workflow release.yml
 ```
 
-仓库中的 `.github/workflows/release.yml` 由 `v*` 标签触发，校验标签与包版本并运行 CI。三个平台都完成打包后，Release 才发布。维护者可在 Actions 页面查看失败的作业并重跑。[GitHub CLI Release 命令](https://cli.github.com/manual/gh_release_create)
+仓库中的 `.github/workflows/release.yml` 由 `v*` 标签触发，校验标签与包版本并运行 CI。每个目标平台都要解压自己的发行包，校验程序版本，并用随包配置生成示例评审报告。全部通过后才发布 Release。维护者可在 Actions 页面查看失败的作业并重跑。[GitHub CLI Release 命令](https://cli.github.com/manual/gh_release_create)
 
 | 目标平台 | Release 中的文件 |
 | --- | --- |
 | Linux x86_64（GNU） | `dm-upgrade-remind-v<VERSION>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux ARM64（静态链接 musl） | `dm-upgrade-remind-v<VERSION>-aarch64-unknown-linux-musl.tar.gz` |
 | macOS Apple Silicon | `dm-upgrade-remind-v<VERSION>-aarch64-apple-darwin.tar.gz` |
 | Windows x86_64 | `dm-upgrade-remind-v<VERSION>-x86_64-pc-windows-msvc.zip` |
-| 三个压缩包的 SHA-256 | `SHA256SUMS` |
+| 各压缩包的 SHA-256 | `SHA256SUMS` |
 
 ## 下载、校验和使用
 
-示例在新的下载目录中获取 macOS Apple Silicon 发行包。Linux 用户可将 `target` 改为 `x86_64-unknown-linux-gnu`。
+示例在新的下载目录中获取 macOS Apple Silicon 发行包。Linux 用户可运行 `uname -m` 查看运行工具的机器架构。输出 `x86_64` 时将 `target` 改为 `x86_64-unknown-linux-gnu`，输出 `aarch64` 时改为 `aarch64-unknown-linux-musl`。v0.1.1 及更早版本的 Linux 发行包仅提供 x86_64。
 
 ```sh
 repo='guangl/dm-upgrade-remind'
