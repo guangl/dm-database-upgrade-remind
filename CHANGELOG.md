@@ -4,37 +4,26 @@
 
 ## 未发布
 
-- 项目首页的使用手册补充了终端预检、实例采集包和已有 CSV 三种用法，说明如何查看实例关注项。[在线手册](https://guangl.github.io/dm-upgrade-remind/#manual)
+## [0.1.2](https://github.com/guangl/dm-upgrade-remind/releases/tag/v0.1.2) · 2026-12-02
 
-- 直接在终端运行 `compare` 即可查看差异数量、变化参数及验证建议。管道、重定向及 `-o -` 仍输出完整 Markdown。
-- 实例对照优先列出运行值与文件值不同、运行值偏离目标默认值和资料缺失的参数。两个实例值均与目标默认值一致的行可展开查看。
-- 新增 `collect_defaults.py --instance`，一次采集完整源构建号、运行值和文件值。使用 `compare --from prod.dmbundle --to 8.1.4.116` 即可离线评审。
+### 升级预检与报告
 
-- 默认值变化表可直接对照实例导出值。待核实项区分单侧缺值和两侧缺值，并优先列出单侧缺值。
-- 新增只读采集脚本，可用 `import --bundle FILE` 一次导入完整构建号、源库统计和默认参数。
+- 运行 `upgrade-remind compare 8.1.4.80 8.1.4.116` 即可在终端查看差异数量、变化参数和验证建议。四段版本号匹配多个构建时会列出候选，报告保留完整构建号。
+- 用 `-o review.html` 保存可离线筛选、搜索和展开参数说明的网页报告，也可输出 Markdown。报告汇总四类差异，区分单侧与两侧缺值，并提示清单完整性。
+- 用 `collect_defaults.py --instance` 采集源实例构建号、运行值和文件值，再用 `compare --from prod.dmbundle --to 8.1.4.116` 离线评审。已有 CSV 可用 `-i` 对照。默认值变化行显示实例值，实例表优先列出需要验证的行，与目标默认值一致的行折叠展示。
+- 项目首页支持直接比较两个内置构建，查看取值含义与来源，并分享当前筛选结果。手册提供终端预检、实例包和 CSV 示例。[在线对比与手册](https://guangl.github.io/dm-upgrade-remind/)
 
-- 比较时可输入四段短版本号，例如 `compare 8.1.4.80 8.1.4.116`。遇到多个匹配构建时列出全部候选，报告记录完整构建号。
-- `import --source-counts` 支持核对源库行数、唯一参数名数及 NULL 数；支持为已有清单补录统计。
-- 交互终端的 `list` 显示清单可用状态、参数数、已知平台及完整性。仅登记的构建旁附有导入命令。脚本可用 `list --details` 获取详情。
-- 报告首页汇总四类差异，优先展示默认值变化，提示源或目标清单的完整性缺口。实例对照也校验源构建号格式。
+### 版本清单与采集
 
-- 插件正式标识统一为 `@guangl/upgrade-remind`，管理器需支持带作者命名空间的插件 ID。
+- `add` 可登记完整构建号并按版别去重。`list` 在终端显示可比较状态、参数数、平台和完整性，仅登记的构建附带导入命令。脚本可用 `list --details`。
+- 只读采集脚本可生成含源库统计的默认参数包，通过 `import --bundle FILE` 导入。已有 CSV 可用 `import BUILD CSV` 导入，或用 `import BUILD` 从标准输入读取。`--source-counts` 可核对或补录行数、唯一参数名数和 NULL 数。
 
-- 支持通过 `dm @guangl/upgrade-remind` 使用宿主 Bash/Zsh 补全，可查询插件数据目录中的已知构建。
+### 命令行、插件与发行包
 
-- Shell 支持范围为 Bash 和 Zsh，CI 用真实 Tab 键检查短命令、完整构建号与带空格的文件路径。
-
-- `import BUILD` 可从 stdin 读取，`compare` 支持配置、实例输入、日志选项及 `-c/-i/-o`，补全支持短子命令。
-
-- 增加可执行命令 `upgrade-remind` 和 `import`、`add`、`list`、`compare` 子命令。
-
-- 新增 `--import-defaults BUILD CSV`，可以按完整构建号保存默认参数并用于离线升级评审。
-
-- 新增 `--record-version` 和 `--list-known-versions`，可离线登记手动获知的达梦构建、比较版本顺序并去重。
-
-- 增加 Linux ARM64（静态链接 musl）预编译包，随其他平台一起提供 SHA-256 校验。
-- 评审支持从管道读取实例 CSV、用 `--output -` 将报告送往下游。Unix 下游关闭时返回 `141`，缺少必填版本号时返回 `2`。
-- 新增 `--completions bash|zsh`，可补全命令选项、内置达梦构建号、日志级别和文件路径。
+- 新增独立命令 `upgrade-remind` 和 `compare`、`list`、`add`、`import` 子命令。也可使用 `--record-version`、`--list-known-versions` 和 `--import-defaults` 管理清单。
+- `compare` 支持配置、日志及 `-c/-i/-o` 短选项。管道、重定向及 `-o -` 输出完整 Markdown。缺少必填版本号时返回 2，Unix 下游提前关闭时返回 141。
+- 插件标识更新为 `@guangl/upgrade-remind`。Bash 和 Zsh 可通过 `--completions` 补全子命令、已知构建号、选项和路径；支持命名空间与动态补全的 `dm` 宿主也可补全插件参数。[旧插件迁移说明](docs/cli.md#迁移旧插件)
+- 新增 Linux ARM64 静态 musl 包，与 Linux x86_64、macOS Apple Silicon、Windows x64 包一同发布，并提供 `SHA256SUMS`。
 
 ## [0.1.1](https://github.com/guangl/dm-upgrade-remind/releases/tag/v0.1.1) · 2026-12-01
 
