@@ -124,4 +124,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # Windows pipes may default to a code page that cannot encode the Chinese help.
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
     main()
