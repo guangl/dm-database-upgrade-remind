@@ -1,0 +1,25 @@
+name: 新增或纠正版本参数
+description: 申请收录达梦构建或订正清单中的参数默认值。
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: build
+    attributes:
+      label: 达梦版本和平台
+      description: 请提供 V$VERSION 中的完整版本号、Pack、架构及版本类型。
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: 需要收录或修正的内容
+      description: 订正时请列出参数名、清单当前值及核实后的默认值。
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: 采集依据
+      description: 可附发行包名、SHA-256、脱敏后的 DEFAULT_VALUE 查询结果或可公开的来源链接。
+    validations:
+      required: false

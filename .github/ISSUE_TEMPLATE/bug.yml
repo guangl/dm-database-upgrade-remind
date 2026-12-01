@@ -1,0 +1,25 @@
+name: 报告 CLI 问题
+description: 报告执行失败或评审结果异常，附最小复现步骤。
+labels: ["bug"]
+body:
+  - type: textarea
+    id: environment
+    attributes:
+      label: 工具版本和运行环境
+      description: 填写 dm-upgrade-remind --version 的输出、操作系统及架构。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 贴出最短命令。涉及实例时，请用虚构数据保留必要的 CSV 列。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际结果和预期结果
+      description: 如涉及参数差异，请列出两个完整构建号及一个具体参数。
+    validations:
+      required: true

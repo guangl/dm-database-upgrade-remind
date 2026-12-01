@@ -1,0 +1,18 @@
+name: 提出功能建议
+description: 描述希望改进的升级评审、SQL 查询或插件使用流程。
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 说明目前怎样完成这项工作，困难出现在哪一步。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望的行为
+      description: 可以给出期望的命令、报告片段或查询结果。
+    validations:
+      required: true

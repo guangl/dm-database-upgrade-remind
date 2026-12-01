@@ -1,11 +1,24 @@
 # dm-upgrade-remind · 达梦数据库升级参数评审
 
+[![CI](https://github.com/guangl/dm-upgrade-remind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/guangl/dm-upgrade-remind/actions/workflows/ci.yml) · [![最新发行版](https://img.shields.io/github/v/release/guangl/dm-upgrade-remind)](https://github.com/guangl/dm-upgrade-remind/releases/latest)
+
 选择两个已收录的达梦版本，即可在本地生成 Markdown 升级评审清单。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。只有需要对照某个实例时，才需要提供该实例的 `V$DM_INI` CSV。
 
 [项目首页（GitHub Pages）](https://guangl.github.io/dm-upgrade-remind/) · [发行版本与校验文件](https://github.com/guangl/dm-upgrade-remind/releases) · [更新日志](CHANGELOG.md)
 
 - [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、退出码和 `dm-cli` 插件管理命令。
 - [GitHub 仓库与发布指南](docs/github.md)包含源码提交流程、CI 检查、标签发布、发行包下载与校验。
+
+## 首次使用
+
+从[最新发行版](https://github.com/guangl/dm-upgrade-remind/releases/latest)下载对应平台的压缩包，按[发行包校验步骤](docs/github.md#下载校验和使用)核对 SHA-256 后解压。在解压目录运行：
+
+```sh
+./dm-upgrade-remind --list-versions
+./dm-upgrade-remind --config config.example.toml --output review.md
+```
+
+Windows PowerShell 中将命令开头的 `./dm-upgrade-remind` 换为 `.\dm-upgrade-remind.exe`。打开生成的 `review.md` 即可查看示例中两个构建的差异。
 
 ## 构建和运行
 
@@ -125,3 +138,7 @@ SELECT PARA_NAME, DEFAULT_VALUE FROM V$DM_INI ORDER BY PARA_NAME;
 cargo test --locked
 cargo llvm-cov --locked --all-targets --fail-under-lines 95
 ```
+
+## 参与项目
+
+遇到问题或希望收录新的达梦构建，可[选择反馈类型](https://github.com/guangl/dm-upgrade-remind/issues/new/choose)。提交代码、文档和参数清单前，请阅读[贡献指南](https://github.com/guangl/dm-upgrade-remind/blob/main/CONTRIBUTING.md)与[行为准则](https://github.com/guangl/dm-upgrade-remind/blob/main/CODE_OF_CONDUCT.md)。安全问题请按[私下报告说明](https://github.com/guangl/dm-upgrade-remind/blob/main/SECURITY.md)联系维护者。
