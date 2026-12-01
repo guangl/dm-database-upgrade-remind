@@ -239,21 +239,29 @@ fn help_describes_the_builtin_catalog_and_optional_instance() {
 
 #[cfg(unix)]
 #[test]
-fn reports_output_failure_to_stderr() {
+fn reports_unix_broken_pipe_status_without_diagnostics() {
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixStream;
     use std::process::Stdio;
 
     let fixture = Fixture::new();
-    let (writer, reader) = UnixStream::pair().unwrap();
-    drop(reader);
-    let output = Command::new(env!("CARGO_BIN_EXE_dm-upgrade-remind"))
-        .current_dir(&fixture.0)
-        .arg("--list-versions")
-        .stdout(Stdio::from(OwnedFd::from(writer)))
-        .output()
-        .unwrap();
-    fails(output, "输出失败");
+    for args in [
+        vec!["--list-versions"],
+        vec!["--completions", "bash"],
+        vec!["--help"],
+        vec!["--version"],
+    ] {
+        let (writer, reader) = UnixStream::pair().unwrap();
+        drop(reader);
+        let output = fixture
+            .command()
+            .args(args)
+            .stdout(Stdio::from(OwnedFd::from(writer)))
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(141));
+        assert!(output.stderr.is_empty());
+    }
 }
 
 #[test]
@@ -611,4 +619,119 @@ fn concurrent_installers_publish_one_complete_snapshot() {
         fs::read(parent.join("versions.duckdb")).unwrap(),
         include_bytes!("../catalogs/versions.duckdb").as_slice()
     );
+}
+
+fn with_pipe(fixture: &Fixture, args: &[&str], csv: &[u8]) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = fixture
+        .command()
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(csv).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn pipes_respect_config_precedence_and_keep_diagnostics_separate() {
+    let fixture = Fixture::new();
+    fs::create_dir(fixture.0.join("settings")).unwrap();
+    let sample = include_str!("../config.example.toml");
+    fixture.write(
+        "settings/review.toml",
+        &format!("{sample}\ninstance = '-'\noutput = '-'\n"),
+    );
+    let args = ["--config", "settings/review.toml", "--log-level", "debug"];
+    let csv = b"NAME,VALUE\nFROM_PIPE,123\n";
+    let output = with_pipe(&fixture, &args, csv);
+    assert!(output.status.success());
+    let report = String::from_utf8(output.stdout).unwrap();
+    assert!(report.contains("FROM_PIPE") && report.contains("标准输入"));
+    assert!(!report.contains("DEBUG"));
+    assert!(String::from_utf8(output.stderr).unwrap().contains("DEBUG"));
+    assert!(!fixture.0.join("settings/-").exists());
+
+    fixture.write(
+        "settings/review.toml",
+        &format!("{sample}\ninstance = 'missing.csv'\noutput = 'saved.md'\n"),
+    );
+    let args = [
+        "--config",
+        "settings/review.toml",
+        "--instance",
+        "-",
+        "--output",
+        "-",
+    ];
+    assert!(success(with_pipe(&fixture, &args, csv)).contains("FROM_PIPE"));
+    let error = with_pipe(&fixture, &args, b"NAME,VALUE\n");
+    assert_eq!(error.status.code(), Some(1));
+    fails(error, "标准输入");
+    assert!(!fixture.0.join("settings/saved.md").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn detects_piped_csv_when_no_instance_is_selected() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "dm-upgrade-remind.toml",
+        include_str!("../config.example.toml"),
+    );
+    assert!(success(with_pipe(&fixture, &[], b"NAME,X\nPIPE_INPUT,x")).contains("PIPE_INPUT"));
+    assert!(
+        success(with_pipe(
+            &fixture,
+            &["--instance", "export.csv"],
+            b"ignored"
+        ))
+        .contains("EXAMPLE_PARAMETER")
+    );
+}
+
+#[test]
+fn protects_a_redirected_input_file() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("export.csv");
+    let original = fs::read(&path).unwrap();
+    for flag in ["--log-file", "--output"] {
+        let result = fixture
+            .command()
+            .args(["--instance", "-", flag, "export.csv"])
+            .stdin(fs::File::open(&path).unwrap())
+            .output()
+            .unwrap();
+        fails(result, "标准输入路径冲突");
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
+fn reports_usage_status_and_emits_standalone_completions() {
+    let fixture = Fixture::new();
+    for args in [
+        vec![],
+        vec!["--bad-option"],
+        vec!["--completions", "fish"],
+        vec!["--completions", "bash", "--list-versions"],
+    ] {
+        let output = fixture.run(&args);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty() && !output.stderr.is_empty());
+    }
+    fixture.write("dm-upgrade-remind.toml", "broken [");
+    let help = success(fixture.run(&["--help"]));
+    for shell in ["bash", "zsh"] {
+        let script = success(fixture.run(&["--completions", shell]));
+        for option in help
+            .split_whitespace()
+            .filter(|word| word.starts_with("--"))
+        {
+            assert!(script.contains(option), "{shell} missing {option}");
+        }
+    }
 }

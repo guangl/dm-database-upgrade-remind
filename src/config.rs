@@ -14,10 +14,10 @@ pub struct Settings {
     /// 目标高版本的完整版本号
     #[arg(long)]
     pub high_version: Option<String>,
-    /// 源实例的 V$DM_INI 导出 CSV
+    /// 源实例的 V$DM_INI 导出 CSV，- 表示标准输入
     #[arg(long)]
     pub instance: Option<PathBuf>,
-    /// Markdown 评审报告路径
+    /// Markdown 评审报告路径，- 表示标准输出
     #[arg(long)]
     pub output: Option<PathBuf>,
     /// 日志文件路径
@@ -63,6 +63,10 @@ fn version(cli: Option<String>, file: Option<String>, key: &str) -> Result<Optio
         .transpose()
 }
 
+pub fn is_stream(path: &Path) -> bool {
+    path.as_os_str() == "-"
+}
+
 fn resolve_path(
     cli: Option<PathBuf>,
     file: Option<PathBuf>,
@@ -74,7 +78,7 @@ fn resolve_path(
         .map(|path| {
             if path.to_str().is_some_and(|s| s.trim().is_empty()) {
                 Err(format!("{key} 须为非空路径"))
-            } else if from_cli {
+            } else if from_cli || (matches!(key, "instance" | "output") && is_stream(&path)) {
                 Ok(path)
             } else {
                 Ok(base.join(path))

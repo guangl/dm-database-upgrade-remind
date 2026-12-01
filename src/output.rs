@@ -81,6 +81,12 @@ pub fn check_paths(
     if output.is_none() && log.is_none() {
         return Ok(());
     }
+    let stdin = instance
+        .filter(|path| crate::config::is_stream(path))
+        .map(|_| same_file::Handle::stdin())
+        .transpose()
+        .map_err(|err| format!("无法检查标准输入：{err}"))?;
+    let instance = instance.filter(|path| !crate::config::is_stream(path));
     let mut paths = Vec::new();
     for (label, path, writable) in [
         ("配置", config, false),
@@ -97,6 +103,14 @@ pub fn check_paths(
         let resolved = FilePath::resolve(path)
             .map_err(|err| format!("无法使用{label}路径 {}：{err}", path.display()))?;
         if writable {
+            if let Some(input) = &stdin
+                && resolved.exists
+                && same_file::Handle::from_path(&resolved.path)
+                    .map_err(|err| format!("无法比较文件路径：{err}"))?
+                    == *input
+            {
+                return Err(format!("{label}与标准输入路径冲突：{}", path.display()));
+            }
             for (other_label, other) in &paths {
                 if resolved
                     .same_as(other)
@@ -124,16 +138,17 @@ fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub fn write_report(path: Option<&Path>, text: &str) -> Result<(), String> {
+pub fn write_report(path: Option<&Path>, text: &str) -> Result<(), crate::Failure> {
     match path {
-        Some(path) => write_atomic(path, text)
-            .map_err(|err| format!("写入 {} 输出失败：{err}", path.display())),
+        Some(path) => write_atomic(path, text).map_err(|err| {
+            crate::Failure::Runtime(format!("写入 {} 输出失败：{err}", path.display()))
+        }),
         None => {
             let mut stdout = io::stdout().lock();
             stdout
                 .write_all(text.as_bytes())
                 .and_then(|()| stdout.flush())
-                .map_err(|err| format!("输出失败：{err}"))
+                .map_err(crate::Failure::stdout)
         }
     }
 }
@@ -197,9 +212,7 @@ mod tests {
                 "{path:?}"
             );
             assert!(
-                write_report(Some(&path), "new")
-                    .unwrap_err()
-                    .contains("输出失败")
+                matches!(write_report(Some(&path), "new"), Err(crate::Failure::Runtime(message)) if message.contains("输出失败"))
             );
         }
         assert_eq!(fs::read_to_string(&file).unwrap(), "keep");

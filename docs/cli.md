@@ -34,17 +34,55 @@ CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或
 
 目标版本须已收录。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
 
+## 管道输入和输出
+
+下面的命令从 stdin 读取 CSV，将 Markdown 写入 stdout，再由 `grep` 选出包含参数名的行。日志和诊断写入 stderr 或指定的日志文件。
+
+```sh
+printf '%s\n' 'NAME,PARA_VALUE' 'CAST_DIGIT_MODE,0' |
+  "$tool" --low-version "$low" --high-version "$high" --instance - --output - |
+  grep -F CAST_DIGIT_MODE
+```
+
+在 Linux 和 macOS 上，如果命令行和配置均未指定实例文件，工具会自动读取接入 stdin 的管道。使用文件重定向时写成 `--instance - < instance.csv`。配置中也可以写 `instance = "-"` 或 `output = "-"`。命令行的 `--output -` 可覆盖配置中的报告文件。要读写名为 `-` 的普通文件，使用 `./-`。
+
+## Bash 和 Zsh 补全
+
+把可执行文件放入 `PATH` 后，在 Bash 中保存并加载补全脚本。将最后一行加入 `~/.bashrc`，可在新会话中自动加载。
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+dm-upgrade-remind --completions bash > ~/.local/share/bash-completion/completions/dm-upgrade-remind
+source ~/.local/share/bash-completion/completions/dm-upgrade-remind
+```
+
+在 Zsh 中，将脚本保存为补全目录里的 `_dm-upgrade-remind`。
+
+```zsh
+mkdir -p ~/.zsh/completions
+dm-upgrade-remind --completions zsh > ~/.zsh/completions/_dm-upgrade-remind
+```
+
+在 `~/.zshrc` 中将该目录加入 `fpath`，再初始化补全。如果已有 `compinit`，把 `fpath` 行放在它前面。新开终端后，输入 `dm-upgrade-remind --high-version V` 并按 Tab，即可选择完整构建号。
+
+```zsh
+fpath=(~/.zsh/completions $fpath)
+autoload -Uz compinit
+compinit
+```
+
 ## 选项
 
 | 命令行 | TOML 字段 | 用法和默认行为 |
 | --- | --- | --- |
 | `--low-version VERSION` | `low_version` | 评审必填。指定低版本或源实例的完整版本号。 |
 | `--high-version VERSION` | `high_version` | 评审必填。指定已收录的目标高版本完整版本号。 |
-| `--instance FILE` | `instance` | 可选。读取 `V$DM_INI` CSV 并将实例对照表附在报告中。 |
-| `--output FILE` | `output` | 可选。默认将 Markdown 报告写到标准输出。指定文件时，整份报告写成后原子替换目标。 |
+| `--instance FILE` | `instance` | 可选。读取 `V$DM_INI` CSV 并附上实例对照表。`-` 表示标准输入。 |
+| `--output FILE` | `output` | 可选。默认或指定 `-` 时将 Markdown 报告写到标准输出。指定文件时，整份报告写成后原子替换目标。 |
 | `--log-file FILE` | `log_file` | 可选。将日志追加到文件，默认写到标准错误。 |
 | `--log-level LEVEL` | `log_level` | 可选 `error`、`info`、`debug`。设置日志文件时默认为 `info`，其余情况下为 `error`。 |
 | `--config FILE` | — | 使用指定 TOML 文件。省略时优先读取当前目录的 `dm-upgrade-remind.toml`，其次读取 dm-cli 配置目录中的同名文件。 |
+| `--completions SHELL` | — | 独立运行，向标准输出写出 `bash` 或 `zsh` 补全脚本。 |
 | `--list-versions` | — | 独立运行，向标准输出逐行写出内置的完整达梦版本号。 |
 | `--install-data` | — | 独立运行，将随程序发布的 DuckDB 快照部署至 dm-cli 数据目录下的 `dm-upgrade-remind/versions.duckdb`，输出最终路径。同内容可重复执行。 |
 | `--dameng-plugin-info` | — | 独立运行，向标准输出写出插件协议 v1 的 TOML 元数据，包括 ID、名称、描述和插件版本。 |
@@ -66,9 +104,12 @@ TOML 顶层支持上表中的六个字段，取值均为字符串。命令行逐
 
 | 退出码 | 含义 |
 | --- | --- |
-| `0` | 成功写出报告，或成功显示帮助、版本、内置版本列表、插件元数据。报告中发现差异也返回 `0`。 |
-| `1` | 评审或 I/O 失败，例如缺少版本、构建未收录、配置或 CSV 无效、文件路径冲突。原因写到标准错误。 |
-| `2` | 命令行语法错误，例如未知选项、缺少选项值或传入无效的日志级别。 |
+| `0` | 评审或独立命令成功。报告中发现差异也返回 `0`。 |
+| `1` | 评审、配置或 I/O 失败，例如构建未收录、CSV 无效、文件路径冲突。 |
+| `2` | 用法错误，例如缺少评审必填的版本号、未知选项或无效的补全 shell。 |
+| `141` | Unix 上写 stdout 时下游已关闭管道（`128 + SIGPIPE` 的惯用状态码）。此时程序安静退出。 |
+
+在 Bash 或 Zsh 中运行多段管道时，可先执行 `set -o pipefail`，使调用方也能看到上游失败。下游用 `head` 提前退出时，如果上游仍在写入，整条管道可能返回 `141`。
 
 ## 通过 dm-cli 管理插件
 
