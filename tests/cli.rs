@@ -687,13 +687,10 @@ fn detects_piped_csv_when_no_instance_is_selected() {
         include_str!("../config.example.toml"),
     );
     assert!(success(with_pipe(&fixture, &[], b"NAME,X\nPIPE_INPUT,x")).contains("PIPE_INPUT"));
+    // An empty CSV pipe would fail if the CLI ignored the explicit file.
     assert!(
-        success(with_pipe(
-            &fixture,
-            &["--instance", "export.csv"],
-            b"ignored"
-        ))
-        .contains("EXAMPLE_PARAMETER")
+        success(with_pipe(&fixture, &["--instance", "export.csv"], b""))
+            .contains("EXAMPLE_PARAMETER")
     );
 }
 

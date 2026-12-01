@@ -23,7 +23,7 @@ printf '%s\n' 'NAME,PARA_VALUE' 'CAST_DIGIT_MODE,3' |
 grep -F '| CAST_DIGIT_MODE | 1 | 7 |' 'review output.md' > /dev/null
 grep -F '| CAST_DIGIT_MODE | 3 | 1 | 7 |' 'review output.md' > /dev/null
 grep -F 'INFO' diagnostics > /dev/null
-"$tool" compare --config='review config.toml' -o default.md
+"$tool" compare --config='review config.toml' -o default.md </dev/null
 grep -F '| CAST_DIGIT_MODE | 1 | 0 |' default.md > /dev/null
 
 for expected in 1 2; do

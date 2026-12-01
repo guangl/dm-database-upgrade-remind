@@ -110,7 +110,7 @@ jobs:
           assert info["id"] == manifest["name"] == "@guangl/upgrade-remind"
           assert info["version"] == manifest["version"] == os.environ["GITHUB_REF_NAME"][1:]
           '
-          "./$binary" --config config.example.toml --output review.md
+          "./$binary" --config config.example.toml --output review.md </dev/null
           grep -Fxq '## 默认值不同' review.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
