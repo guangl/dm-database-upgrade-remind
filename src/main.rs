@@ -4,6 +4,7 @@ mod input;
 mod logging;
 mod manager;
 mod output;
+mod releases;
 mod report;
 
 use clap::Parser;
@@ -64,6 +65,12 @@ struct Args {
     /// 列出内置清单的完整版本号，每行一个
     #[arg(long, exclusive = true)]
     list_versions: bool,
+    /// 手动登记达梦完整构建号，与同版别的已知构建比较并去重
+    #[arg(long, exclusive = true, value_name = "BUILD")]
+    record_version: Option<String>,
+    /// 列出内置和手动登记的已知构建
+    #[arg(long, exclusive = true)]
+    list_known_versions: bool,
     /// 将内置 DuckDB 参数库安装到 dm-cli 数据目录，并显示安装路径
     #[arg(long, exclusive = true)]
     install_data: bool,
@@ -205,6 +212,16 @@ fn run(args: Args) -> Result<(), Failure> {
             list.push_str(entry.number);
             list.push('\n');
         }
+        return output::write_report(None, &list);
+    }
+
+    if let Some(number) = args.record_version {
+        let build = releases::parse(&number).map_err(Failure::Usage)?;
+        let message = releases::record(&manager::plugin_data_dir()?, build, number.trim())?;
+        return output::write_report(None, &message);
+    }
+    if args.list_known_versions {
+        let list = releases::list(&manager::plugin_data_dir()?)?;
         return output::write_report(None, &list);
     }
 

@@ -17,6 +17,8 @@ _arguments \
     '--log-file[日志文件]:文件:_files' \
     '--log-level[最低日志级别]:级别:(error info debug)' \
     '--list-versions[列出内置版本]' \
+    '--record-version[手动登记完整构建号]:完整构建号:' \
+    '--list-known-versions[列出所有已知构建]' \
     '--install-data[安装参数库]' \
     '--dameng-plugin-info[输出插件元数据]' \
     '--completions[输出补全脚本]:shell:(bash zsh)' \

@@ -65,7 +65,6 @@ pub fn review_config(explicit: Option<PathBuf>) -> Result<Option<PathBuf>, Strin
 }
 
 fn data_root() -> Result<PathBuf, String> {
-    // Query the manager only when the user explicitly installs the database.
     match Command::new("dm-cli")
         .args(["config", "--path", "data"])
         .output()
@@ -129,8 +128,12 @@ fn publish(path: &Path) -> io::Result<()> {
     }
 }
 
+pub fn plugin_data_dir() -> Result<PathBuf, String> {
+    Ok(data_root()?.join(PLUGIN))
+}
+
 pub fn install_data() -> Result<PathBuf, String> {
-    let path = data_root()?.join(PLUGIN).join("versions.duckdb");
+    let path = plugin_data_dir()?.join("versions.duckdb");
     publish(&path).map_err(|err| format!("安装 {} 失败：{err}", path.display()))?;
     Ok(path)
 }

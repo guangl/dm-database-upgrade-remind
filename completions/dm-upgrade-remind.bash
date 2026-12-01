@@ -15,9 +15,10 @@ _dm_upgrade_remind() {
                 COMPREPLY+=("$candidate")
             done < <(compgen -f -- "$current")
             ;;
+        --record-version) ;;
         --log-level) COMPREPLY=( $(compgen -W 'error info debug' -- "$current") ) ;;
         --completions) COMPREPLY=( $(compgen -W 'bash zsh' -- "$current") ) ;;
-        *) COMPREPLY=( $(compgen -W '--low-version --high-version --instance --output --config --log-file --log-level --list-versions --install-data --dameng-plugin-info --completions --help --version -h -V' -- "$current") ) ;;
+        *) COMPREPLY=( $(compgen -W '--low-version --high-version --instance --output --config --log-file --log-level --list-versions --record-version --list-known-versions --install-data --dameng-plugin-info --completions --help --version -h -V' -- "$current") ) ;;
     esac
     return 0
 }

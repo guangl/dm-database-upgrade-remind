@@ -735,3 +735,81 @@ fn reports_usage_status_and_emits_standalone_completions() {
         }
     }
 }
+
+#[test]
+fn manually_recorded_builds_are_ordered_and_deduplicated_across_runs() {
+    let f = Fixture::new();
+    let (_, built_in) = listed_versions(&f);
+    let original = success(f.run(&["--list-versions"]));
+    let record = |v: &str| success(f.run(&["--record-version", v]));
+    assert!(record(&built_in.to_lowercase()).contains("重复"));
+    let older = "V8.1.4.99-Build(2026.01.01-9)ENT Pack12";
+    let new = "V8.1.4.116-Build(2026.01.01-9)ENT Pack2";
+    let revision = "V8.1.4.116-Build(2026.01.01-10)ENT Pack2";
+    let pack = "V8.1.4.116-Build(2026.01.01-10)ENT Pack10";
+    let other = "V8.1.4.116-Build(2026.01.01-10)STD";
+    assert!(record(new).contains(&format!("新版：{built_in} →")));
+    assert!(record(older).contains(&format!("当前最高：{new}")));
+    assert!(record(revision).contains(&format!("新版：{new} →")));
+    assert!(record(pack).contains(&format!("新版：{revision} →")));
+    assert!(record(" v8.1.4.0116-build(2026.01.01-010)ent  pack010 ").contains("重复"));
+    assert!(record(other).contains("首次登记 STD"));
+    assert!(record(older).contains("重复"));
+    let known = success(f.run(&["--list-known-versions"]));
+    let lines: Vec<_> = known.lines().collect();
+    assert_eq!(lines.len(), original.lines().count() + 5);
+    assert_eq!(&lines[lines.len() - 4..], &[new, revision, pack, other]);
+    assert_eq!(success(f.run(&["--list-versions"])), original);
+    for number in [
+        "8.1.4.116",
+        "V8.1.4.116-Build(2026.02.30-10)ENT",
+        "V8.1.4.116-Build(2026.01.01-10)ENT Pack",
+        "V8.1.4.116-Build(2026.01.01-10)ENT\nPack7",
+    ] {
+        let out = f.run(&["--record-version", number]);
+        assert_eq!(out.status.code(), Some(2));
+        fails(out, "完整达梦构建号");
+    }
+    assert_eq!(success(f.run(&["--list-known-versions"])), known);
+}
+
+#[test]
+fn concurrent_registrations_only_report_one_new_build() {
+    use std::process::Stdio;
+    let f = Fixture::new();
+    let number = "V8.1.4.117-Build(2026.01.01-1)ENT Pack1";
+    let mut children = Vec::new();
+    for _ in 0..8 {
+        children.push(
+            f.command()
+                .args(["--record-version", number])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+    }
+    let messages: Vec<_> = children
+        .into_iter()
+        .map(|c| success(c.wait_with_output().unwrap()))
+        .collect();
+    assert_eq!(messages.iter().filter(|s| s.starts_with("新版")).count(), 1);
+    assert_eq!(messages.iter().filter(|s| s.contains("重复")).count(), 7);
+    let list = success(f.run(&["--list-known-versions"]));
+    assert_eq!(list.lines().filter(|&v| v == number).count(), 1);
+}
+
+#[test]
+fn corrupt_manual_history_is_preserved() {
+    let f = Fixture::new();
+    let path = f.0.join("dm-upgrade-remind/manual-versions.txt");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "broken\n").unwrap();
+    let result = f
+        .command()
+        .env("DAMENG_CLI_HOME", &f.0)
+        .args(["--record-version", "V8.1.4.117-Build(2026.10.01-1)ENT"])
+        .output()
+        .unwrap();
+    fails(result, "版本记录无效");
+    assert_eq!(fs::read_to_string(path).unwrap(), "broken\n");
+}
