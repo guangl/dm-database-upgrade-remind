@@ -1,18 +1,17 @@
 # GitHub 仓库与发布指南
 
-仓库接受 Rust 源码安装，也通过 GitHub Releases 提供编译好的程序。下文中的 `OWNER/REPO` 代表实际项目地址。示例使用 Bash 或 Zsh，版本标签示例为 `v0.1.0`。
+本项目在 GitHub 上的仓库是 `guangl/dm-upgrade-remind`。Release 提供预编译的程序，源码也可通过 Cargo 安装。以下命令适用于 Bash 或 Zsh。[项目仓库](https://github.com/guangl/dm-upgrade-remind) · [发行版本](https://github.com/guangl/dm-upgrade-remind/releases)
 
-## 首次连接仓库
-
-在 GitHub 上创建目标仓库时，选择所需可见性。已有远端仓库时，先核对其默认分支与历史。对于已有本地提交、尚未配置远端的项目，可以用以下命令连接一个**空**的目标仓库，并以当前提交初始化远端 `main`。
+## 获取源码
 
 ```sh
-repo='OWNER/REPO'
-git remote add origin "https://github.com/${repo}.git"
-git push origin HEAD:main
+git clone https://github.com/guangl/dm-upgrade-remind.git
+cd dm-upgrade-remind
+cargo build --release --locked
+./target/release/dm-upgrade-remind --version
 ```
 
-已有 `origin` 的克隆可用 `git remote get-url origin` 核实地址。GitHub 仓库需启用 Actions，发布作业需要 `contents: write` 权限。
+已有本地克隆时，可用 `git remote get-url origin` 核实来源。GitHub 仓库需要启用 Actions，发布作业需要 `contents: write` 权限。
 
 ## 提交变更与持续集成
 
@@ -37,7 +36,7 @@ cargo test --locked --all-targets
 cargo llvm-cov --locked --all-targets --fail-under-lines 95 --summary-only
 ```
 
-增加内置达梦版本时，将清单、完整构建标识和采集依据一并提交，更新 `src/catalog.rs` 和来源文档。发布插件新版本时，更新 `Cargo.toml` 的包版本并运行 `cargo check`，把相应的 `Cargo.lock` 变更纳入 PR。插件的 `--version` 和元数据均读取 Cargo 包版本，达梦数据库的版本号独立保存在内置清单中。
+增加内置达梦版本时，将清单 CSV 放入 `catalogs/`，在 `build.rs` 注册对应文件，在 `src/catalog.rs` 登记完整构建标识及来源，并更新来源文档和清单校验测试。构建脚本将 CSV 编译成按参数名排序的静态表，运行评审时可以顺序对齐两个版本的参数。发布插件新版本时，更新 `Cargo.toml` 的包版本并运行 `cargo check`，把相应的 `Cargo.lock` 变更纳入 PR。插件的 `--version` 和元数据均读取 Cargo 包版本，达梦数据库的版本号独立保存在内置清单中。
 
 ## 发布版本
 
@@ -46,8 +45,8 @@ cargo llvm-cov --locked --all-targets --fail-under-lines 95 --summary-only
 ```sh
 git fetch origin main
 git switch --detach origin/main
-version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "dm_upgrade_remind") | .version')
-git tag -a "v${version}" -m "dm_upgrade_remind ${version}"
+version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "dm-upgrade-remind") | .version')
+git tag -a "v${version}" -m "dm-upgrade-remind ${version}"
 git push origin "v${version}"
 gh run list --workflow release.yml
 ```
@@ -56,9 +55,9 @@ gh run list --workflow release.yml
 
 | 目标平台 | Release 中的文件 |
 | --- | --- |
-| Linux x86_64（GNU） | `dm_upgrade_remind-v<VERSION>-x86_64-unknown-linux-gnu.tar.gz` |
-| macOS Apple Silicon | `dm_upgrade_remind-v<VERSION>-aarch64-apple-darwin.tar.gz` |
-| Windows x86_64 | `dm_upgrade_remind-v<VERSION>-x86_64-pc-windows-msvc.zip` |
+| Linux x86_64（GNU） | `dm-upgrade-remind-v<VERSION>-x86_64-unknown-linux-gnu.tar.gz` |
+| macOS Apple Silicon | `dm-upgrade-remind-v<VERSION>-aarch64-apple-darwin.tar.gz` |
+| Windows x86_64 | `dm-upgrade-remind-v<VERSION>-x86_64-pc-windows-msvc.zip` |
 | 三个压缩包的 SHA-256 | `SHA256SUMS` |
 
 ## 下载、校验和使用
@@ -66,16 +65,16 @@ gh run list --workflow release.yml
 示例在新的下载目录中获取 macOS Apple Silicon 发行包。Linux 用户可将 `target` 改为 `x86_64-unknown-linux-gnu`。
 
 ```sh
-repo='OWNER/REPO'
-tag=v0.1.0
+repo='guangl/dm-upgrade-remind'
+tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
 target=aarch64-apple-darwin
-base="dm_upgrade_remind-${tag}-${target}"
+base="dm-upgrade-remind-${tag}-${target}"
 archive="${base}.tar.gz"
 gh release download "$tag" --repo "$repo" --pattern "$archive" --pattern SHA256SUMS
 awk -v file="$archive" '$2 == file {print; found=1} END {if (!found) exit 1}' SHA256SUMS > selected.sha256 &&
   shasum -a 256 -c selected.sha256 &&
   tar -xzf "$archive"
-"./${base}/dm_upgrade_remind" --list-versions
+"./${base}/dm-upgrade-remind" --list-versions
 ```
 
-Windows 用户下载对应 ZIP 和 `SHA256SUMS`，用 PowerShell 的 `Get-FileHash -Algorithm SHA256 <文件路径>` 核对清单中对应行，再用 `Expand-Archive` 解压，运行包内的 `dm_upgrade_remind.exe --list-versions`。源码安装、固定提交安装和插件升级见[命令与参数参考](cli.md)。
+Windows 用户下载对应 ZIP 和 `SHA256SUMS`，用 PowerShell 的 `Get-FileHash -Algorithm SHA256 <文件路径>` 核对清单中对应行，再用 `Expand-Archive` 解压，运行包内的 `dm-upgrade-remind.exe --list-versions`。源码安装、固定提交安装和插件升级见[命令与参数参考](cli.md)。

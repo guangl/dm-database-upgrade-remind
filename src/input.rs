@@ -1,7 +1,5 @@
 use std::collections::{BTreeMap, HashSet};
-use std::io::Read;
-
-pub type Defaults = BTreeMap<String, Option<String>>;
+use std::io::{self, Read};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Instance {
@@ -10,42 +8,85 @@ pub struct Instance {
     pub rows: BTreeMap<String, Vec<String>>,
 }
 
-// The csv reader accepts unterminated quoted fields. Reject them before they
-// can fold subsequent parameter records into a single apparent default value.
-fn check_quotes(input: &[u8]) -> Result<(), String> {
-    enum Field {
-        Start,
-        Plain,
-        Quoted,
-        AfterQuote,
-    }
-    let mut field = Field::Start;
-    for (offset, byte) in input.iter().enumerate() {
-        field = match (field, *byte) {
-            (Field::Start | Field::AfterQuote, b'"') => Field::Quoted,
-            (Field::Quoted, b'"') => Field::AfterQuote,
-            (Field::Quoted, _) => Field::Quoted,
-            (_, b',' | b'\r' | b'\n') => Field::Start,
-            (Field::AfterQuote, _) | (Field::Plain, b'"') => {
-                return Err(format!("CSV 字节偏移 {offset} 处的引号格式有误"));
-            }
-            _ => Field::Plain,
-        };
-    }
-    if matches!(field, Field::Quoted) {
-        return Err("CSV 引号字段未闭合".into());
-    }
-    Ok(())
+// The csv crate tolerates malformed quotes. Check the grammar while it fills
+// its own buffer, so reading a large export does not require a second copy.
+#[derive(Clone, Copy)]
+enum Field {
+    Start,
+    Plain,
+    Quoted,
+    AfterQuote,
 }
 
-fn read_table(mut reader: impl Read, name_headers: &[&str]) -> Result<Instance, String> {
-    let mut bytes = Vec::new();
+struct CheckedReader<R> {
+    reader: R,
+    field: Field,
+    offset: usize,
+}
+
+impl<R: Read> Read for CheckedReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        let len = loop {
+            match self.reader.read(buf) {
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                result => break result?,
+            }
+        };
+        if len == 0 {
+            if matches!(self.field, Field::Quoted) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "CSV 引号字段未闭合",
+                ));
+            }
+            return Ok(0);
+        }
+        let bytes = &buf[..len];
+        if matches!(self.field, Field::Start | Field::Plain) && !bytes.contains(&b'"') {
+            // Without quotes only the last separator matters to the next chunk.
+            self.field = match bytes[len - 1] {
+                b',' | b'\r' | b'\n' => Field::Start,
+                _ => Field::Plain,
+            };
+        } else {
+            for (index, byte) in bytes.iter().enumerate() {
+                self.field = match (self.field, *byte) {
+                    (Field::Start | Field::AfterQuote, b'"') => Field::Quoted,
+                    (Field::Quoted, b'"') => Field::AfterQuote,
+                    (Field::Quoted, _) => Field::Quoted,
+                    (_, b',' | b'\r' | b'\n') => Field::Start,
+                    (Field::AfterQuote, _) | (Field::Plain, b'"') => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!("CSV 字节偏移 {} 处的引号格式有误", self.offset + index),
+                        ));
+                    }
+                    _ => Field::Plain,
+                };
+            }
+        }
+        self.offset += len;
+        Ok(len)
+    }
+}
+
+pub fn instance(mut reader: impl Read) -> Result<Instance, String> {
+    // Exclude a UTF-8 BOM from quote checking even on short pipe reads.
+    let mut prefix = Vec::with_capacity(3);
     reader
-        .read_to_end(&mut bytes)
+        .by_ref()
+        .take(3)
+        .read_to_end(&mut prefix)
         .map_err(|err| err.to_string())?;
-    let input = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    check_quotes(input)?;
-    let mut csv = csv::Reader::from_reader(input);
+    let prefix = prefix.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&prefix);
+    let mut csv = csv::Reader::from_reader(CheckedReader {
+        reader: prefix.chain(reader),
+        field: Field::Start,
+        offset: 0,
+    });
     let headers = csv.headers().map_err(|err| err.to_string())?;
     let mut seen = HashSet::new();
     let mut name_index = None;
@@ -59,33 +100,34 @@ fn read_table(mut reader: impl Read, name_headers: &[&str]) -> Result<Instance, 
         if !seen.insert(normalized.clone()) {
             return Err(format!("CSV 列名重复：{normalized}"));
         }
-        if name_headers.contains(&normalized.as_str()) {
+        if matches!(normalized.as_str(), "PARA_NAME" | "NAME") {
             if name_index.replace(index).is_some() {
-                return Err(format!("CSV 参数名列有歧义：{}", name_headers.join(" / ")));
+                return Err("CSV 参数名列有歧义：PARA_NAME / NAME".into());
             }
         } else {
             columns.push(header.to_owned());
         }
     }
-    let name_index =
-        name_index.ok_or_else(|| format!("CSV 缺少参数名列：{}", name_headers.join(" / ")))?;
+    let name_index = name_index.ok_or("CSV 缺少参数名列：PARA_NAME / NAME")?;
     if columns.is_empty() {
         return Err("CSV 仅包含参数名，缺少参数值列".into());
     }
 
     let mut rows = BTreeMap::new();
-    for (index, record) in csv.records().enumerate() {
-        let record = record.map_err(|err| err.to_string())?;
+    let mut record = csv::StringRecord::new();
+    let mut record_number = 0;
+    while csv
+        .read_record(&mut record)
+        .map_err(|err| err.to_string())?
+    {
+        record_number += 1;
         let name = record[name_index].trim().to_ascii_uppercase();
         if name.is_empty() {
-            return Err(format!("CSV 第 {} 条数据记录的参数名为空", index + 1));
+            return Err(format!("CSV 第 {record_number} 条数据记录的参数名为空"));
         }
-        let values = record
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| *index != name_index)
-            .map(|(_, value)| value.to_owned())
-            .collect();
+        let mut values = Vec::with_capacity(columns.len());
+        values.extend(record.iter().take(name_index).map(str::to_owned));
+        values.extend(record.iter().skip(name_index + 1).map(str::to_owned));
         match rows.entry(name) {
             std::collections::btree_map::Entry::Vacant(entry) => {
                 entry.insert(values);
@@ -101,39 +143,45 @@ fn read_table(mut reader: impl Read, name_headers: &[&str]) -> Result<Instance, 
     Ok(Instance { columns, rows })
 }
 
-pub fn defaults(reader: impl Read) -> Result<Defaults, String> {
-    let table = read_table(reader, &["NAME"])?;
-    let value_index = table
-        .columns
-        .iter()
-        .position(|header| header.trim().eq_ignore_ascii_case("DEFAULT_VALUE"))
-        .ok_or("默认清单缺少 DEFAULT_VALUE 列")?;
-    Ok(table
-        .rows
-        .into_iter()
-        .map(|(name, mut values)| {
-            let value = values.swap_remove(value_index);
-            (name, (!value.is_empty()).then_some(value))
-        })
-        .collect())
-}
-
-pub fn instance(reader: impl Read) -> Result<Instance, String> {
-    read_table(reader, &["PARA_NAME", "NAME"])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn defaults_match_named_column_and_preserve_value_text() {
-        let input = "\u{feff}source, default_value ,Name\r\nfile,\" a,\"\"b\"\"\r\nc \", foo \r\nfile,,bar\r\nfile, ,baz\r\nfile,0,qux\r\n";
-        let values = defaults(input.as_bytes()).unwrap();
-        assert_eq!(values["FOO"].as_deref(), Some(" a,\"b\"\r\nc "));
-        assert_eq!(values["BAR"], None);
-        assert_eq!(values["BAZ"].as_deref(), Some(" "));
-        assert_eq!(values["QUX"].as_deref(), Some("0"));
+    fn validates_streamed_input_across_single_byte_reads() {
+        let data = "\u{feff}\"NAME\",X\r\n foo ,\"a,\"\"b\"\"\r\nc\"\r\nbar,\r\nbaz, ";
+        struct OneByte<R> {
+            input: R,
+            interrupt: bool,
+        }
+        impl<R: Read> Read for OneByte<R> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.interrupt = !self.interrupt;
+                if self.interrupt {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                let limit = 1.min(buf.len());
+                self.input.read(&mut buf[..limit])
+            }
+        }
+        let parsed = instance(OneByte {
+            input: data.as_bytes(),
+            interrupt: false,
+        })
+        .unwrap();
+        assert_eq!(parsed.rows["FOO"], ["a,\"b\"\r\nc"]);
+        assert_eq!(parsed.rows["BAR"], [""]);
+        assert_eq!(parsed.rows["BAZ"], [" "]);
+        assert_eq!(
+            parsed.rows.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["BAR", "BAZ", "FOO"]
+        );
+        let error = instance(OneByte {
+            input: b"NAME,X\nkey,abc\"def".as_slice(),
+            interrupt: false,
+        })
+        .unwrap_err();
+        assert!(error.contains("14"), "{error}");
     }
 
     #[test]
@@ -165,8 +213,6 @@ mod tests {
                 "{input:?}"
             );
         }
-        let error = defaults("name,value\na,7".as_bytes()).unwrap_err();
-        assert!(error.contains("缺少 DEFAULT_VALUE"), "{error}");
     }
 
     #[test]

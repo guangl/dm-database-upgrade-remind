@@ -33,7 +33,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_dm_upgrade_remind"))
+        Command::new(env!("CARGO_BIN_EXE_dm-upgrade-remind"))
             .current_dir(&self.0)
             .args(args)
             .output()
@@ -239,7 +239,7 @@ fn reports_output_failure_to_stderr() {
     let fixture = Fixture::new();
     let (writer, reader) = UnixStream::pair().unwrap();
     drop(reader);
-    let output = Command::new(env!("CARGO_BIN_EXE_dm_upgrade_remind"))
+    let output = Command::new(env!("CARGO_BIN_EXE_dm-upgrade-remind"))
         .current_dir(&fixture.0)
         .arg("--list-versions")
         .stdout(Stdio::from(OwnedFd::from(writer)))
@@ -362,7 +362,7 @@ fn plugin_discovery_is_offline_and_independent_of_review_settings() {
     let response = success(fixture.run(&["--dameng-plugin-info"]));
     let metadata: toml::Table = toml::from_str(&response).unwrap();
     assert_eq!(metadata["api_version"].as_integer(), Some(1));
-    assert_eq!(metadata["id"].as_str(), Some("dm_upgrade_remind"));
+    assert_eq!(metadata["id"].as_str(), Some("dm-upgrade-remind"));
     assert_eq!(metadata["name"].as_str(), Some("达梦数据库升级参数评审"));
     assert_eq!(
         metadata["description"].as_str(),

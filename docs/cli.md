@@ -1,6 +1,6 @@
-# dm_upgrade_remind 命令参考
+# dm-upgrade-remind 命令参考
 
-`dm_upgrade_remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时只需两个完整版本号，要核对源实例的现状时再提供一份 CSV。
+`dm-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时只需两个完整版本号，要核对源实例的现状时再提供一份 CSV。
 
 ## 从两个版本开始
 
@@ -8,7 +8,7 @@
 
 ```sh
 cargo build --release --locked
-tool=./target/release/dm_upgrade_remind
+tool=./target/release/dm-upgrade-remind
 "$tool" --list-versions
 
 low='V8.1.4.80-Build(2025.07.28-285229)ENT Pack24'
@@ -69,23 +69,23 @@ TOML 顶层支持上表中的六个字段，取值均为字符串。命令行逐
 
 ## 通过 dm-cli 管理插件
 
-`dm-cli` 是独立的插件管理器。以下命令需已安装该管理器，可先用 `dm-cli install --help` 确认支持的来源。两种来源都登记同一个插件 ID `dm_upgrade_remind`。
+`dm-cli` 是独立的插件管理器。以下命令需已安装该管理器，可先用 `dm-cli install --help` 确认支持的来源。两种来源都登记同一个插件 ID `dm-upgrade-remind`。
 
 **本地可执行文件。** 从项目根目录构建并安装到管理器。日常评审可以直接使用构建出的程序。
 
 ```sh
 cargo build --release --locked
-dm-cli install ./target/release/dm_upgrade_remind
-dm-cli show dm_upgrade_remind
-./target/release/dm_upgrade_remind --config config.example.toml --output review.md
+dm-cli install ./target/release/dm-upgrade-remind
+dm-cli show dm-upgrade-remind
+./target/release/dm-upgrade-remind --config config.example.toml --output review.md
 ```
 
-**GitHub 源码。** 源码发布后，将示例中的 `OWNER/REPO` 换成实际仓库。管理器接受 GitHub 仓库简称或 HTTPS 地址，通过 Cargo 在本机编译。以下命令选择本项目的 Cargo 包和二进制目标。
+**GitHub 源码。** 管理器接受 GitHub 仓库简称或 HTTPS 地址，通过 Cargo 在本机编译。以下命令选择本项目的 Cargo 包和二进制目标。
 
 ```sh
-repo='OWNER/REPO'
-dm-cli install --github "$repo" --package dm_upgrade_remind --bin dm_upgrade_remind
-dm-cli show dm_upgrade_remind
+repo='guangl/dm-upgrade-remind'
+dm-cli install --github "$repo" --package dm-upgrade-remind --bin dm-upgrade-remind
+dm-cli show dm-upgrade-remind
 ```
 
 要固定构建，在安装时加 `--rev`，将 `COMMIT_SHA` 替换为所需的完整提交号。以下命令将已登记的同 ID 插件替换为指定提交。
@@ -93,16 +93,16 @@ dm-cli show dm_upgrade_remind
 ```sh
 revision='COMMIT_SHA'
 dm-cli install --github "$repo" --rev "$revision" \
-  --package dm_upgrade_remind --bin dm_upgrade_remind --replace
+  --package dm-upgrade-remind --bin dm-upgrade-remind --replace
 ```
 
-管理器将程序复制到自己的插件目录，`dm-cli show` 显示元数据及来源。当前管理器没有 `run` 子命令，安装也不会在 PATH 中创建 `dm_upgrade_remind`。需要直接调用 GitHub 构建时，可从同一仓库和提交用 Cargo 安装到指定目录，再用明确的路径运行。
+管理器将程序复制到自己的插件目录，`dm-cli show` 显示元数据及来源。当前管理器没有 `run` 子命令，安装也不会在 PATH 中创建 `dm-upgrade-remind`。需要直接调用 GitHub 构建时，可从同一仓库和提交用 Cargo 安装到指定目录，再用明确的路径运行。
 
 ```sh
 install_dir="$PWD/review-tools"
 cargo install --locked --git "https://github.com/$repo.git" --rev "$revision" \
-  --root "$install_dir" --bin dm_upgrade_remind dm_upgrade_remind
-"$install_dir/bin/dm_upgrade_remind" --list-versions
+  --root "$install_dir" --bin dm-upgrade-remind dm-upgrade-remind
+"$install_dir/bin/dm-upgrade-remind" --list-versions
 ```
 
 **更新与卸载。** 在同一个管理器目录中运行以下命令。若使用自定义管理目录，每次调用都要带相同的 `dm-cli --home DIR` 或设置 `DAMENG_CLI_HOME`。
@@ -110,10 +110,21 @@ cargo install --locked --git "https://github.com/$repo.git" --rev "$revision" \
 ```sh
 dm-cli list
 dm-cli update
-dm-cli upgrade --dry-run dm_upgrade_remind
-dm-cli upgrade dm_upgrade_remind
+dm-cli upgrade --dry-run dm-upgrade-remind
+dm-cli upgrade dm-upgrade-remind
 ```
 
 `update` 刷新来源索引，`upgrade` 替换有更新的程序。本地来源需把同 ID、版本号更高的可执行文件放回原安装路径。GitHub 默认分支按远端提交变化更新。固定提交会跳过常规升级，要更换提交，使用新的 `--rev` 重新执行上面的 `install --replace`。
 
-卸载管理器登记的插件可运行 `dm-cli remove dm_upgrade_remind`。若用 Cargo 另装了可直接调用的副本，该副本独立管理，可用 `cargo uninstall --root "$install_dir" dm_upgrade_remind` 卸载。
+卸载管理器登记的插件可运行 `dm-cli remove dm-upgrade-remind`。若用 Cargo 另装了可直接调用的副本，该副本独立管理，可用 `cargo uninstall --root "$install_dir" dm-upgrade-remind` 卸载。
+
+### 迁移旧插件
+
+旧版本的包名、可执行文件名和插件 ID 为 `dm_upgrade_remind`。管理器按 ID 跟踪升级，改名需手动迁移。先安装新 ID，确认能够评审后，再移除旧记录。
+
+```sh
+dm-cli install --github guangl/dm-upgrade-remind --package dm-upgrade-remind --bin dm-upgrade-remind
+dm-cli show dm-upgrade-remind
+```
+
+本地构建也可以用本节的本地安装命令。将已有脚本中的可执行文件名更新为 `dm-upgrade-remind`，运行一次评审验证结果。确认完成后执行 `dm-cli remove dm_upgrade_remind` 移除旧插件记录。Cargo 单独安装的旧包可用原安装目录对应的 `cargo uninstall dm_upgrade_remind` 或 `cargo uninstall --root DIR dm_upgrade_remind` 卸载。

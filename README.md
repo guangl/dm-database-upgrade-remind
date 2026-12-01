@@ -1,4 +1,4 @@
-# 达梦数据库升级参数评审
+# dm-upgrade-remind · 达梦数据库升级参数评审
 
 选择两个已收录的达梦版本，即可在本地生成 Markdown 升级评审清单。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。只有需要对照某个实例时，才需要提供该实例的 `V$DM_INI` CSV。
 
@@ -11,21 +11,23 @@
 
 ```sh
 cargo build --release --locked
-./target/release/dm_upgrade_remind --version
-./target/release/dm_upgrade_remind --help
+./target/release/dm-upgrade-remind --version
+./target/release/dm-upgrade-remind --help
 ```
 
 ## 接入 dameng_cli
 
-在本项目目录构建后，使用插件管理器 `dm-cli` 安装和查看。插件 ID 为 `dm_upgrade_remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
+在本项目目录构建后，使用插件管理器 `dm-cli` 安装和查看。插件 ID 为 `dm-upgrade-remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
 
 ```sh
 cargo build --release --locked
-dm-cli install ./target/release/dm_upgrade_remind
-dm-cli show dm_upgrade_remind
+dm-cli install ./target/release/dm-upgrade-remind
+dm-cli show dm-upgrade-remind
 ```
 
-运行评审时直接调用 `./target/release/dm_upgrade_remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade dm_upgrade_remind` 升级。
+如果管理器中已有旧 ID `dm_upgrade_remind`，请先安装并验证新 ID，再移除旧记录。具体命令见[旧插件迁移](docs/cli.md#迁移旧插件)。
+
+运行评审时直接调用 `./target/release/dm-upgrade-remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade dm-upgrade-remind` 升级。
 
 ## 选择版本
 
@@ -87,6 +89,8 @@ cargo run --locked -- --config my-review.toml --output review.md --log-file revi
 `info` 记录评审版本、报告去向和耗时，`debug` 还记录载入的参数和实例记录数量。运行失败时命令返回非零退出码，并在 stderr 显示原因。建议将评审结果写入文件时使用 `--output`，这样输入校验失败时仍能保留上一次报告。报告和日志的父目录须已存在。
 
 ## 内置清单的来源
+
+构建时，`build.rs` 将清单 CSV 转成按参数名排序的静态表并编入程序。评审时顺序对齐两侧清单，仅在提供实例 CSV 时读取外部参数数据。
 
 当前收录 HWarm 64 位企业版 8.1.4.80 Pack24（830 个参数）和 8.1.4.116 Pack6（846 个参数）。两个版本的完整构建标识、发行包校验值和采集记录见[内置清单来源](catalogs/README.md)。
 

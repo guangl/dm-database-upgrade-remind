@@ -1,5 +1,5 @@
 [package]
-name = "dm_upgrade_remind"
+name = "dm-upgrade-remind"
 version = "0.1.0"
 description = "离线比对达梦数据库版本默认参数并生成升级评审报告"
 edition = "2024"
@@ -12,3 +12,6 @@ same-file = "1"
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 toml = "1"
+
+[build-dependencies]
+csv = "1"

@@ -33,6 +33,9 @@ impl FilePath {
                     .filter(|dir| !dir.as_os_str().is_empty())
                     .unwrap_or(Path::new("."));
                 let parent = fs::canonicalize(parent)?;
+                if !parent.is_dir() {
+                    return Err(io::Error::other("目标父路径不是目录"));
+                }
                 if path
                     .as_os_str()
                     .as_encoded_bytes()
@@ -189,7 +192,10 @@ mod tests {
             dir.path().join("missing/"),
             PathBuf::new(),
         ] {
-            assert!(check_paths(None, None, None, Some(&path)).is_err());
+            assert!(
+                check_paths(None, None, None, Some(&path)).is_err(),
+                "{path:?}"
+            );
             assert!(
                 write_report(Some(&path), "new")
                     .unwrap_err()

@@ -1,12 +1,14 @@
-use std::collections::BTreeSet;
+use std::cmp::Ordering;
 use std::fmt::Write;
 
-use crate::input::{Defaults, Instance};
+use crate::input::Instance;
+
+type Entry<'a> = (&'a str, Option<&'a str>);
 
 pub struct Version<'a> {
     pub number: &'a str,
     pub source: &'a str,
-    pub defaults: &'a Defaults,
+    pub defaults: &'a [Entry<'a>],
 }
 
 pub struct InstanceExport<'a> {
@@ -17,8 +19,7 @@ pub struct InstanceExport<'a> {
 
 // Escape data before inserting it into a GitHub-flavored Markdown table.
 // Line breaks stay in the original cell, including those from quoted CSV fields.
-fn cell(value: &str) -> String {
-    let mut escaped = String::new();
+fn append_cell(escaped: &mut String, value: &str) {
     let mut chars = value.chars().peekable();
     let mut previous = None;
     while let Some(ch) = chars.next() {
@@ -55,28 +56,93 @@ fn cell(value: &str) -> String {
         }
         previous = Some(ch);
     }
-    escaped
 }
 
-fn default_cell(value: Option<&Option<String>>) -> String {
-    match value {
-        None => "清单无此项".into(),
-        Some(None) => "待核实".into(),
-        Some(Some(value)) => cell(value),
+fn table_header(out: &mut String, headers: &[&str]) {
+    writeln!(out, "| {} |", headers.join(" | ")).unwrap();
+    writeln!(out, "|{}", " --- |".repeat(headers.len())).unwrap();
+}
+
+fn append_row<'a>(out: &mut String, fields: impl IntoIterator<Item = &'a str>) {
+    for field in fields {
+        out.push_str("| ");
+        append_cell(out, field);
+        out.push(' ');
     }
+    out.push_str("|\n");
 }
 
-fn section(out: &mut String, title: &str, headers: &[&str], rows: &[String]) {
+fn section<const N: usize>(out: &mut String, title: &str, headers: [&str; N], rows: &[[&str; N]]) {
     writeln!(out, "\n## {title}\n").unwrap();
     if rows.is_empty() {
         out.push_str("无。\n");
         return;
     }
-    writeln!(out, "| {} |", headers.join(" | ")).unwrap();
-    writeln!(out, "|{}", " --- |".repeat(headers.len())).unwrap();
-    for row in rows {
-        writeln!(out, "| {row} |").unwrap();
+    table_header(out, &headers);
+    for fields in rows {
+        append_row(out, *fields);
     }
+}
+
+fn compare(out: &mut String, mut low: &[Entry<'_>], mut high: &[Entry<'_>]) {
+    let mut added = Vec::new();
+    let mut removed = Vec::new();
+    let mut changed = Vec::new();
+    let mut unknown = Vec::new();
+
+    while let (Some((&(a, before), low_tail)), Some((&(b, after), high_tail))) =
+        (low.split_first(), high.split_first())
+    {
+        match a.cmp(b) {
+            Ordering::Less => {
+                removed.push([a, before.unwrap_or("待核实")]);
+                low = low_tail;
+            }
+            Ordering::Greater => {
+                added.push([b, after.unwrap_or("待核实")]);
+                high = high_tail;
+            }
+            Ordering::Equal => {
+                match (before, after) {
+                    (Some(old), Some(new)) if old != new => changed.push([a, old, new]),
+                    (Some(_), Some(_)) => {}
+                    _ => unknown.push([a, before.unwrap_or("待核实"), after.unwrap_or("待核实")]),
+                }
+                low = low_tail;
+                high = high_tail;
+            }
+        }
+    }
+    removed.extend(
+        low.iter()
+            .map(|&(name, value)| [name, value.unwrap_or("待核实")]),
+    );
+    added.extend(
+        high.iter()
+            .map(|&(name, value)| [name, value.unwrap_or("待核实")]),
+    );
+
+    section(out, "仅高版本有", ["参数名", "高版本默认值"], &added);
+    section(out, "仅低版本有", ["参数名", "低版本默认值"], &removed);
+    let headers = ["参数名", "低版本默认值", "高版本默认值"];
+    section(out, "默认值不同", headers, &changed);
+    section(out, "默认值待核实", headers, &unknown);
+}
+
+// Instance rows and catalogs are ordered by normalized parameter name. Advancing
+// each slice preserves a single pass across the instance comparison.
+fn instance_default<'a>(entries: &mut &[Entry<'a>], name: &str) -> &'a str {
+    while let Some((&(candidate, value), tail)) = entries.split_first() {
+        match candidate.cmp(name) {
+            Ordering::Less => *entries = tail,
+            Ordering::Greater => break,
+            Ordering::Equal => {
+                *entries = tail;
+                return value.unwrap_or("待核实");
+            }
+        }
+    }
+    "清单无此项"
 }
 
 pub fn render(
@@ -85,104 +151,61 @@ pub fn render(
     instance: Option<InstanceExport<'_>>,
 ) -> String {
     let mut out = String::from("# 达梦数据库升级参数评审\n");
-    let mut sources = Vec::new();
+    let mut sources = Vec::with_capacity(3);
     if let Some(low) = &low {
-        sources.push(format!(
-            "低版本默认参数清单 | {} | {}",
-            cell(low.number),
-            cell(low.source)
-        ));
+        sources.push(["低版本默认参数清单", low.number, low.source]);
     }
-    sources.push(format!(
-        "高版本默认参数清单 | {} | {}",
-        cell(high.number),
-        cell(high.source)
-    ));
+    sources.push(["高版本默认参数清单", high.number, high.source]);
     if let Some(export) = &instance {
-        sources.push(format!(
-            "源实例 CSV | {} | {}",
-            cell(export.version),
-            cell(export.source)
-        ));
+        sources.push(["源实例 CSV", export.version, export.source]);
     }
     section(
         &mut out,
         "版本与来源",
-        &["数据", "完整版本号", "来源"],
+        ["数据", "完整版本号", "来源"],
         &sources,
     );
 
     if let Some(low) = &low {
-        let mut added = Vec::new();
-        let mut removed = Vec::new();
-        let mut changed = Vec::new();
-        let mut unknown = Vec::new();
-        let names: BTreeSet<_> = low.defaults.keys().chain(high.defaults.keys()).collect();
-        for name in names {
-            let before = low.defaults.get(name);
-            let after = high.defaults.get(name);
-            let name = cell(name);
-            match (before, after) {
-                (None, Some(_)) => added.push(format!("{name} | {}", default_cell(after))),
-                (Some(_), None) => removed.push(format!("{name} | {}", default_cell(before))),
-                (Some(before_value), Some(after_value)) => {
-                    let rows = if before_value.is_none() || after_value.is_none() {
-                        &mut unknown
-                    } else if before_value != after_value {
-                        &mut changed
-                    } else {
-                        continue;
-                    };
-                    rows.push(format!(
-                        "{name} | {} | {}",
-                        default_cell(before),
-                        default_cell(after)
-                    ));
-                }
-                (None, None) => unreachable!("name comes from the union of both catalogs"),
-            }
-        }
-        section(&mut out, "仅高版本有", &["参数名", "高版本默认值"], &added);
-        section(
-            &mut out,
-            "仅低版本有",
-            &["参数名", "低版本默认值"],
-            &removed,
-        );
-        let headers = ["参数名", "低版本默认值", "高版本默认值"];
-        section(&mut out, "默认值不同", &headers, &changed);
-        section(&mut out, "默认值待核实", &headers, &unknown);
+        compare(&mut out, low.defaults, high.defaults);
     }
-
     if let Some(export) = instance {
-        let mut headers = vec![String::from("参数名")];
-        headers.extend(
-            export
-                .data
-                .columns
-                .iter()
-                .map(|c| format!("实例 CSV · {}", cell(c))),
-        );
-        headers.extend(["低版本默认值".into(), "高版本默认值".into()]);
-        let mut rows = Vec::new();
-        for (name, fields) in &export.data.rows {
-            let mut row = vec![cell(name)];
-            row.extend(fields.iter().map(|field| {
-                if field.is_empty() {
-                    "（空字段）".into()
-                } else {
-                    cell(field)
-                }
-            }));
-            row.push(match &low {
-                Some(low) => default_cell(low.defaults.get(name)),
-                None => "待核实".into(),
-            });
-            row.push(default_cell(high.defaults.get(name)));
-            rows.push(row.join(" | "));
+        out.push_str("\n## 实例 CSV 对照\n\n");
+        if export.data.rows.is_empty() {
+            out.push_str("无。\n");
+            return out;
         }
-        let headers: Vec<_> = headers.iter().map(String::as_str).collect();
-        section(&mut out, "实例 CSV 对照", &headers, &rows);
+        out.push_str("| 参数名");
+        for column in &export.data.columns {
+            out.push_str(" | 实例 CSV · ");
+            append_cell(&mut out, column);
+        }
+        out.push_str(" | 低版本默认值 | 高版本默认值 |\n|");
+        for _ in 0..(export.data.columns.len() + 3) {
+            out.push_str(" --- |");
+        }
+        out.push('\n');
+        let mut low_entries = low.map(|v| v.defaults);
+        let mut high_entries = high.defaults;
+        for (name, fields) in &export.data.rows {
+            let before = low_entries
+                .as_mut()
+                .map_or("待核实", |entries| instance_default(entries, name));
+            let after = instance_default(&mut high_entries, name);
+            let values = fields.iter().map(|field| {
+                if field.is_empty() {
+                    "（空字段）"
+                } else {
+                    field.as_str()
+                }
+            });
+            append_row(
+                &mut out,
+                std::iter::once(name.as_str())
+                    .chain(values)
+                    .chain([before, after]),
+            );
+        }
     }
     out
 }
@@ -191,11 +214,16 @@ pub fn render(
 mod tests {
     use super::*;
 
-    fn defaults(entries: &[(&str, Option<&str>)]) -> Defaults {
-        entries
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.map(str::to_string)))
-            .collect()
+    fn defaults<'a>(entries: &[Entry<'a>]) -> Vec<Entry<'a>> {
+        let mut sorted = entries.to_vec();
+        sorted.sort_unstable_by_key(|&(name, _)| name);
+        sorted
+    }
+
+    fn cell(value: &str) -> String {
+        let mut result = String::new();
+        append_cell(&mut result, value);
+        result
     }
 
     #[test]
@@ -302,6 +330,31 @@ mod tests {
         assert!(!report.contains("## 默认值不同"));
         assert!(report.contains("| 源实例 CSV | v1 | a |"));
         assert!(report.contains("| P | 5 | 待核实 | 5 |"));
+    }
+
+    #[test]
+    fn instance_lookup_skips_unexported_names_and_preserves_unknown_values() {
+        let defaults = [("A", Some("1")), ("B", None), ("D", Some("4"))];
+        let mut cursor = defaults.as_slice();
+        assert_eq!(instance_default(&mut cursor, "B"), "待核实");
+        assert_eq!(instance_default(&mut cursor, "C"), "清单无此项");
+        assert_eq!(instance_default(&mut cursor, "D"), "4");
+        assert_eq!(instance_default(&mut cursor, "E"), "清单无此项");
+    }
+
+    #[test]
+    fn empty_or_exhausted_catalog_keeps_remaining_rows_in_order() {
+        let entries = [("A", None), ("B", Some("0"))];
+        let expected = "| A | 待核实 |\n| B | 0 |\n";
+        for (low, high, title) in [
+            (&[][..], &entries[..], "仅高版本有"),
+            (&entries[..], &[][..], "仅低版本有"),
+        ] {
+            let mut out = String::new();
+            compare(&mut out, low, high);
+            let relevant = out.split_once(title).unwrap().1.split("##").next().unwrap();
+            assert!(relevant.contains(expected));
+        }
     }
 
     #[test]

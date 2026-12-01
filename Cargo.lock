@@ -180,7 +180,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dm_upgrade_remind"
+name = "dm-upgrade-remind"
 version = "0.1.0"
 dependencies = [
  "chrono",

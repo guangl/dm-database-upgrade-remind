@@ -35,11 +35,6 @@ fn read_instance(path: &Path) -> Result<input::Instance, String> {
     input::instance(file).map_err(|err| format!("读取 {} 失败：{err}", path.display()))
 }
 
-fn load(entry: &catalog::Catalog) -> Result<input::Defaults, String> {
-    input::defaults(entry.csv.as_bytes())
-        .map_err(|err| format!("读取内置清单 {} 失败：{err}", entry.number))
-}
-
 fn compare(
     low_number: &str,
     high_number: &str,
@@ -51,33 +46,32 @@ fn compare(
     }
     let high = catalog::find(high_number)?;
     let low = match catalog::find(low_number) {
-        Ok(entry) => Some((entry, load(entry)?)),
+        Ok(entry) => Some(entry),
         Err(_) if instance_path.is_some() => None,
         Err(err) => return Err(err),
     };
-    let high_defaults = load(high)?;
     let instance = instance_path
         .map(|path| read_instance(path).map(|data| (path.to_string_lossy(), data)))
         .transpose()?;
     logger.debug(&format!(
         "已载入默认清单：低版本 {}，高版本 {} 项；实例 CSV {} 条记录",
-        low.as_ref().map_or_else(
+        low.map_or_else(
             || "未收录".into(),
-            |(_, values)| format!("{} 项", values.len())
+            |entry| format!("{} 项", entry.defaults.len())
         ),
-        high_defaults.len(),
+        high.defaults.len(),
         instance.as_ref().map_or(0, |(_, data)| data.rows.len())
     ))?;
     Ok(report::render(
-        low.as_ref().map(|(entry, defaults)| report::Version {
+        low.map(|entry| report::Version {
             number: entry.number,
             source: entry.source,
-            defaults,
+            defaults: entry.defaults,
         }),
         report::Version {
             number: high.number,
             source: high.source,
-            defaults: &high_defaults,
+            defaults: high.defaults,
         },
         instance
             .as_ref()
@@ -116,7 +110,7 @@ fn run(args: Args) -> Result<(), String> {
     if args.dameng_plugin_info {
         let metadata = toml::toml! {
             api_version = 1
-            id = "dm_upgrade_remind"
+            id = "dm-upgrade-remind"
             name = "达梦数据库升级参数评审"
             description = (env!("CARGO_PKG_DESCRIPTION"))
             version = (env!("CARGO_PKG_VERSION"))
@@ -162,20 +156,5 @@ fn main() -> ExitCode {
             eprintln!("{error}");
             ExitCode::FAILURE
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn identifies_invalid_bundled_data_by_version() {
-        let entry = catalog::Catalog {
-            number: "test-build",
-            source: "test-source",
-            csv: "broken\n",
-        };
-        assert!(load(&entry).unwrap_err().contains("test-build"));
     }
 }

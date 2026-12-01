@@ -35,6 +35,12 @@ jobs:
           persist-credentials: false
       - name: Install Rust components
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy,llvm-tools-preview
+      - name: Check CLI name and plugin ID
+        shell: bash
+        run: |
+          rustup run stable cargo build --locked --bin dm-upgrade-remind
+          target/debug/dm-upgrade-remind --dameng-plugin-info |
+            python3 -c 'import sys, tomllib; sys.exit(tomllib.loads(sys.stdin.read())["id"] != "dm-upgrade-remind")'
       - run: rustup run stable cargo fmt --all --check
       - run: rustup run stable cargo clippy --locked --all-targets -- -D warnings
       - run: rustup run stable cargo install cargo-llvm-cov --version 0.8.7 --locked
