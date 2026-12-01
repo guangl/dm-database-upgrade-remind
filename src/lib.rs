@@ -1,4 +1,5 @@
 mod catalog;
+mod completion;
 mod config;
 mod defaults;
 mod input;
@@ -9,6 +10,7 @@ mod releases;
 mod report;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use clap_complete::engine::ArgValueCompleter;
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -58,20 +60,24 @@ impl Failure {
 enum Action {
     /// 将默认参数 CSV 导入指定构建（- 表示标准输入）
     Import {
+        #[arg(add = ArgValueCompleter::new(completion::builds))]
         build: String,
         /// CSV 路径，省略或使用 - 时读取标准输入
         #[arg(default_value = "-")]
         csv: PathBuf,
     },
     /// 登记完整构建号
-    Add { build: String },
+    Add {
+        #[arg(add = ArgValueCompleter::new(completion::builds))]
+        build: String,
+    },
     /// 列出所有已知构建
     List,
     /// 对比两个构建并输出 Markdown 评审
     Compare {
-        #[arg(conflicts_with = "low_version")]
+        #[arg(conflicts_with = "low_version", add = ArgValueCompleter::new(completion::builds))]
         low: Option<String>,
-        #[arg(conflicts_with = "high_version")]
+        #[arg(conflicts_with = "high_version", add = ArgValueCompleter::new(completion::builds))]
         high: Option<String>,
         #[command(flatten)]
         review: ReviewOptions,
@@ -94,7 +100,7 @@ struct Args {
     #[arg(long, exclusive = true)]
     list_versions: bool,
     /// 手动登记达梦完整构建号，与同版别的已知构建比较并去重
-    #[arg(long, exclusive = true, value_name = "BUILD")]
+    #[arg(long, exclusive = true, value_name = "BUILD", add = ArgValueCompleter::new(completion::builds))]
     record_version: Option<String>,
     /// 导入一个构建的默认参数 CSV（- 表示标准输入）
     #[arg(long, exclusive = true, num_args = 2, value_names = ["BUILD", "CSV"])]
@@ -248,6 +254,9 @@ fn run(args: Args) -> Result<(), Failure> {
             name = "达梦数据库升级参数评审"
             description = (env!("CARGO_PKG_DESCRIPTION"))
             version = (env!("CARGO_PKG_VERSION"))
+            [completions]
+            bash = (include_str!("../completions/dm-upgrade-remind.bash"))
+            zsh = (include_str!("../completions/_dm-upgrade-remind"))
         };
         return output::write_report(None, &metadata.to_string());
     }
@@ -339,6 +348,13 @@ fn run(args: Args) -> Result<(), Failure> {
 }
 
 pub fn cli(binary: &'static str) -> ExitCode {
+    let mut words = std::env::args_os().skip(1);
+    if words.next().as_deref() == Some(std::ffi::OsStr::new("__complete")) {
+        return match completion::respond(words.collect()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => error.exit(),
+        };
+    }
     let parsed = Args::command()
         .name(binary)
         .bin_name(binary)

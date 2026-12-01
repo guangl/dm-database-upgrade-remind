@@ -912,3 +912,45 @@ fn short_command_runs_the_full_import_and_review_workflow() {
     );
     assert_eq!(run(&["--list-versions", "add", new]).status.code(), Some(2));
 }
+
+#[test]
+fn dm_completion_uses_host_catalog_clap_options_and_working_directory() {
+    let f = Fixture::new();
+    let data = f.0.join("host data");
+    let call = |args: &[&str]| {
+        success(
+            f.command()
+                .env("DM_PLUGIN_DATA_DIR", &data)
+                .args(args)
+                .output()
+                .unwrap(),
+        )
+    };
+    assert_eq!(call(&["__complete", "imp"]), "import\n");
+    assert_eq!(
+        call(&["__complete", "compare", "--log-level", "de"]),
+        "debug\n"
+    );
+    assert_eq!(call(&["__complete", "compare", "--conf"]), "--config\n");
+    let new = "V8.1.4.987-Build(2026.01.01-1)ENT Pack2";
+    assert!(call(&["__complete", "import", "V8.1.4.987"]).is_empty());
+    assert!(!data.exists());
+    call(&["add", new]);
+    assert!(data.join("manual-versions.txt").is_file());
+    assert_eq!(
+        call(&["__complete", "--import-defaults", "V8.1.4.987"]),
+        format!("{new}\n")
+    );
+    f.write("export with spaces.csv", "");
+    assert_eq!(
+        call(&["__complete", "import", new, "export with"]),
+        "export with spaces.csv\n"
+    );
+    let manifest: toml::Table = include_str!("../dm-plugin.toml").parse().unwrap();
+    assert_eq!(
+        manifest["version"].as_str(),
+        Some(env!("CARGO_PKG_VERSION"))
+    );
+    assert_eq!(manifest["name"].as_str(), Some("upgrade-remind"));
+    assert_eq!(manifest["completion"].as_bool(), Some(true));
+}

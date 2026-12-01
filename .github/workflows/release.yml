@@ -69,7 +69,7 @@ jobs:
           binary=dm-upgrade-remind
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
           mkdir -p "dist/$package/docs" "dist/$package/.github/workflows"
-          cp "target/$TARGET/release/${binary#dm-}" "target/$TARGET/release/$binary" README.md CHANGELOG.md config.example.toml "dist/$package/"
+          cp "target/$TARGET/release/${binary#dm-}" "target/$TARGET/release/$binary" dm-plugin.toml README.md CHANGELOG.md config.example.toml "dist/$package/"
           cp docs/cli.md docs/github.md "dist/$package/docs/"
           cp .github/workflows/ci.yml .github/workflows/release.yml "dist/$package/.github/workflows/"
           cp -R catalogs "dist/$package/"

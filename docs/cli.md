@@ -155,6 +155,19 @@ TOML 顶层支持上表中的六个字段，取值均为字符串。命令行逐
 
 在 Bash 或 Zsh 中运行多段管道时，可先执行 `set -o pipefail`，使调用方也能看到上游失败。下游用 `head` 提前退出时，如果上游仍在写入，整条管道可能返回 `141`。
 
+## 通过 dm 使用插件补全
+
+对于支持 `completion-v1` 的 `dm` 宿主，在包含 `dm-plugin.toml` 与可执行文件 `dm-upgrade-remind` 的发行包目录执行 `dm install .`。源码构建可用以下命令准备同样的本地安装目录：
+
+```sh
+cargo build --release --locked --bin dm-upgrade-remind
+mkdir -p target/dm-plugin
+cp dm-plugin.toml target/release/dm-upgrade-remind target/dm-plugin/
+dm install target/dm-plugin
+```
+
+已加载宿主补全的终端安装后即可使用。Bash 加载 `eval "$(dm completions bash)"`，Zsh 在 `compinit` 之后执行 `source <(dm completions zsh)`。输入 `dm upgrade-r` 后按 Tab 选择插件，继续按 Tab 可补全插件的子命令、构建号、文件路径和选项值。可用 `dm complete -- upgrade-remind compare --log-level de` 检查候选，应输出 `debug`。
+
 ## 通过 dm-cli 管理插件
 
 `dm-cli` 是独立的插件管理器。以下命令需已安装该管理器，可先用 `dm-cli install --help` 确认支持的来源。两种来源都登记同一个插件 ID `dm-upgrade-remind`。

@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 支持通过 `dm upgrade-remind` 使用宿主 Bash/Zsh 补全，可查询插件数据目录中的已知构建。
+
 - Shell 支持范围为 Bash 和 Zsh，CI 用真实 Tab 键检查短命令、完整构建号与带空格的文件路径。
 
 - `import BUILD` 可从 stdin 读取，`compare` 支持配置、实例输入、日志选项及 `-c/-i/-o`，补全支持短子命令。

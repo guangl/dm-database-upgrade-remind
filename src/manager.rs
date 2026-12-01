@@ -129,6 +129,13 @@ fn publish(path: &Path) -> io::Result<()> {
 }
 
 pub fn plugin_data_dir() -> Result<PathBuf, String> {
+    if let Some(dir) = env::var_os("DM_PLUGIN_DATA_DIR") {
+        let dir = PathBuf::from(dir);
+        if !dir.is_absolute() {
+            return Err("DM_PLUGIN_DATA_DIR 需要绝对路径".into());
+        }
+        return Ok(dir);
+    }
     Ok(data_root()?.join(PLUGIN))
 }
 
