@@ -41,6 +41,8 @@ jobs:
         include:
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
           - runner: macos-15
             target: aarch64-apple-darwin
           - runner: windows-2022
@@ -58,6 +60,7 @@ jobs:
       - name: Build native release binary
         run: |
           rustup toolchain install stable --profile minimal
+          rustup target add --toolchain stable "$TARGET"
           rustup run stable cargo build --release --locked --target "$TARGET"
       - name: Assemble distribution
         run: |
@@ -70,13 +73,28 @@ jobs:
           cp .github/workflows/ci.yml .github/workflows/release.yml "dist/$package/.github/workflows/"
           cp -R catalogs "dist/$package/"
           cd dist
-          version=$("./$package/$binary" --version)
-          [[ "$version" == "dm-upgrade-remind ${GITHUB_REF_NAME#v}" ]]
           if [[ "$RUNNER_OS" == Windows ]]; then
             python -m zipfile -c "$package.zip" "$package"
           else
             tar -czf "$package.tar.gz" "$package"
           fi
+      - name: Run the example from the extracted archive
+        working-directory: dist
+        run: |
+          package="dm-upgrade-remind-$GITHUB_REF_NAME-$TARGET"
+          binary=dm-upgrade-remind
+          mkdir smoke
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            binary+=.exe
+            python -m zipfile -e "$package.zip" smoke
+          else
+            tar -xzf "$package.tar.gz" -C smoke
+          fi
+          cd "smoke/$package"
+          version=$("./$binary" --version)
+          [[ "$version" == "dm-upgrade-remind ${GITHUB_REF_NAME#v}" ]]
+          "./$binary" --config config.example.toml --output review.md
+          grep -Fxq '## 默认值不同' review.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.target }}
@@ -107,7 +125,12 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           prefix="dm-upgrade-remind-$tag"
-          archives=("$prefix-x86_64-unknown-linux-gnu.tar.gz" "$prefix-aarch64-apple-darwin.tar.gz" "$prefix-x86_64-pc-windows-msvc.zip")
+          archives=(
+            "$prefix-x86_64-unknown-linux-gnu.tar.gz"
+            "$prefix-aarch64-unknown-linux-musl.tar.gz"
+            "$prefix-aarch64-apple-darwin.tar.gz"
+            "$prefix-x86_64-pc-windows-msvc.zip"
+          )
           sha256sum "${archives[@]}" > SHA256SUMS
           assets=("${archives[@]}" SHA256SUMS)
 
