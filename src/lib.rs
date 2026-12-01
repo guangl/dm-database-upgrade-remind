@@ -83,9 +83,9 @@ enum Action {
         #[arg(long)]
         details: bool,
     },
-    /// 用四段短版本号或完整构建号比较两个版本，输出 HTML 或 Markdown 评审
+    /// 比较两个版本或用实例包预检，终端显示摘要，可保存完整报告
     Compare {
-        #[arg(conflicts_with = "low_version", add = ArgValueCompleter::new(completion::builds))]
+        #[arg(conflicts_with_all = ["low_version", "from"], add = ArgValueCompleter::new(completion::builds))]
         low: Option<String>,
         #[arg(conflicts_with = "high_version", add = ArgValueCompleter::new(completion::builds))]
         high: Option<String>,
@@ -98,7 +98,7 @@ enum Action {
 #[command(
     version,
     args_conflicts_with_subcommands = true,
-    about = "离线比对达梦版本默认值，可导入实例 CSV，输出 HTML 或 Markdown 升级评审报告"
+    about = "离线比对达梦版本默认值，可对照实例采集包或 CSV，查看摘要或保存完整报告"
 )]
 struct Args {
     #[command(subcommand)]
@@ -137,13 +137,16 @@ struct ReviewOptions {
     settings: config::Settings,
 }
 
-fn read_instance(path: &Path) -> Result<input::Instance, String> {
+fn read_source<T>(
+    path: &Path,
+    parse: impl FnOnce(Box<dyn io::Read>) -> Result<T, String>,
+) -> Result<T, String> {
     if config::is_stream(path) {
-        return input::instance(io::stdin().lock())
+        return parse(Box::new(io::stdin().lock()))
             .map_err(|err| format!("读取标准输入失败：{err}"));
     }
     let file = File::open(path).map_err(|err| format!("无法打开 {}：{err}", path.display()))?;
-    input::instance(file).map_err(|err| format!("读取 {} 失败：{err}", path.display()))
+    parse(Box::new(file)).map_err(|err| format!("读取 {} 失败：{err}", path.display()))
 }
 
 #[cfg(unix)]
@@ -162,7 +165,7 @@ fn stdin_is_pipe() -> bool {
 fn compare(
     low_number: &str,
     high_number: &str,
-    instance_path: Option<&Path>,
+    instance: Option<report::InstanceExport<'_>>,
     html: bool,
     logger: &mut logging::Logger,
 ) -> Result<(String, String), Failure> {
@@ -179,30 +182,18 @@ fn compare(
     };
     let high = defaults::find(&high_build)?.ok_or_else(|| missing(&high_number))?;
     let low = defaults::find(&low_build)?;
-    if low.is_none() && instance_path.is_none() {
+    if low.is_none() && instance.is_none() {
         return Err(missing(&low_number).into());
     }
     let high_entries = high.entries();
     let low_entries = low.as_ref().map(defaults::Snapshot::entries);
-    let instance = instance_path
-        .map(|path| {
-            read_instance(path).map(|data| {
-                let source = if config::is_stream(path) {
-                    "标准输入".into()
-                } else {
-                    path.to_string_lossy()
-                };
-                (source, data)
-            })
-        })
-        .transpose()?;
     logger.debug(&format!(
         "已载入默认清单：低版本 {}，高版本 {} 项；实例 CSV {} 条记录",
         low_entries
             .as_ref()
             .map_or_else(|| "未收录".into(), |entry| format!("{} 项", entry.len())),
         high_entries.len(),
-        instance.as_ref().map_or(0, |(_, data)| data.rows.len())
+        instance.as_ref().map_or(0, |export| export.data.rows.len())
     ))?;
     let low_source = low.as_ref().map(defaults::Snapshot::source);
     Ok(report::render(
@@ -221,48 +212,88 @@ fn compare(
             source: &high.source(),
             defaults: &high_entries,
         },
-        instance
-            .as_ref()
-            .map(|(source, data)| report::InstanceExport {
-                version: &low_number,
-                source,
-                data,
-            }),
+        instance.map(|export| report::InstanceExport {
+            version: &low_number,
+            ..export
+        }),
         html,
     ))
 }
 
 fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(), Failure> {
-    let low = settings
-        .low_version
-        .as_deref()
-        .ok_or_else(|| Failure::Usage("缺少 --low-version 或配置项 low_version".into()))?;
-    let high = settings
-        .high_version
-        .as_deref()
-        .ok_or_else(|| Failure::Usage("缺少 --high-version 或配置项 high_version".into()))?;
     let started = Instant::now();
+    let high = settings.high_version.as_deref().ok_or_else(|| {
+        Failure::Usage(
+            "请指定源版本 --low-version 或实例包 --from，以及目标版本 --to 或 --high-version"
+                .into(),
+        )
+    })?;
+    let (low, instance) = if let Some(path) = &settings.from {
+        let (build, data) = read_source(path, input::instance_bundle)?;
+        (build, Some((path, data)))
+    } else {
+        let low = settings.low_version.as_deref().ok_or_else(|| {
+            Failure::Usage("缺少 --low-version、配置项 low_version 或 --from 实例采集包".into())
+        })?;
+        let data = settings
+            .instance
+            .as_ref()
+            .map(|path| read_source(path, input::instance).map(|data| (path, data)))
+            .transpose()?;
+        (low.to_owned(), data)
+    };
     logger.info(&format!("开始升级评审 {low} → {high}"))?;
     let html = settings
         .output
         .as_deref()
         .and_then(Path::extension)
         .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"));
-    let (report, summary) = compare(low, high, settings.instance.as_deref(), html, logger)?;
-    output::write_report(settings.output.as_deref(), &report)?;
-    if let Some(path) = &settings.output
-        && io::stderr().is_terminal()
-    {
-        let _ = writeln!(
-            io::stderr().lock(),
-            "{summary}\n报告已保存到 {}",
-            path.display()
-        );
-    }
-    let destination = settings
-        .output
-        .as_deref()
-        .map_or_else(|| "标准输出".into(), |path| path.display().to_string());
+    let source = instance.as_ref().map(|(path, _)| {
+        if config::is_stream(path) {
+            "标准输入".into()
+        } else {
+            path.to_string_lossy()
+        }
+    });
+    let (report, summary) = compare(
+        &low,
+        high,
+        instance
+            .as_ref()
+            .zip(source.as_deref())
+            .map(|((_, data), source)| report::InstanceExport {
+                label: if settings.from.is_some() {
+                    "源实例采集包"
+                } else {
+                    "源实例 CSV"
+                },
+                version: &low,
+                source,
+                data,
+            }),
+        html,
+        logger,
+    )?;
+    let path = settings.output.as_deref().filter(|p| !config::is_stream(p));
+    let destination = if settings.output.is_none() && io::stdout().is_terminal() {
+        output::write_report(
+            None,
+            &format!("{summary}\n完整报告可用 -o review.html 保存。\n"),
+        )?;
+        "终端摘要".into()
+    } else {
+        output::write_report(path, &report)?;
+        if let Some(path) = path
+            && io::stderr().is_terminal()
+        {
+            let _ = writeln!(
+                io::stderr().lock(),
+                "{summary}\n报告已保存到 {}",
+                path.display()
+            );
+        }
+        path.map_or_else(|| "标准输出".to_owned(), |p| p.display().to_string())
+    };
     logger
         .info(&format!(
             "报告已写入{destination}，耗时 {} ms",
@@ -375,18 +406,16 @@ fn run(args: Args) -> Result<(), Failure> {
     }
     let config_path = manager::review_config(review_options.config)?;
     let mut settings = config::resolve(review_options.settings, config_path.as_deref())?;
-    if settings.instance.is_none() && stdin_is_pipe() {
+    if settings.from.is_none() && settings.instance.is_none() && stdin_is_pipe() {
         settings.instance = Some(PathBuf::from("-"));
     }
-    if settings.output.as_deref().is_some_and(config::is_stream) {
-        settings.output = None;
-    }
+    let output_path = settings.output.as_deref().filter(|p| !config::is_stream(p));
     output::check_paths(
         config_path
             .as_deref()
             .or(Some(Path::new(config::DEFAULT_CONFIG))),
-        settings.instance.as_deref(),
-        settings.output.as_deref(),
+        settings.from.as_deref().or(settings.instance.as_deref()),
+        output_path,
         settings.log_file.as_deref(),
     )?;
     let mut logger = logging::Logger::open(settings.log_level, settings.log_file.as_deref())?;

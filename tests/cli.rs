@@ -51,6 +51,72 @@ impl Fixture {
     }
 }
 
+#[test]
+fn instance_bundle_compares_without_import_and_preserves_inputs() {
+    let f = Fixture::new();
+    let (low, _) = listed_versions(&f);
+    let bundle = format!(
+        "DM-UPGRADE-INSTANCE 1\n{low}\n4\nNAME,PARA_VALUE,FILE_VALUE\nCAST_DIGIT_MODE,0,0\nCHAR_CHECK_INTEGRATED,0,1\nADAPTIVE_NPLN_FLAG,9,9\nUNKNOWN,,\n"
+    );
+    f.write("prod.dmbundle", &bundle);
+    f.write(
+        "profile.toml",
+        "low_version='unused'\ninstance='absent.csv'\n",
+    );
+    let args = ["compare", "--from", "prod.dmbundle", "--to", "8.1.4.116"];
+    let report = success(f.run(&[args.as_slice(), &["-c", "profile.toml"]].concat()));
+    assert!(
+        report.contains("| CAST_DIGIT_MODE | 1 | 0 | 0 | 0 | 运行值、文件值均与目标默认值一致 |")
+    );
+    let focus = report.split_once("## 实例 CSV 对照 · 关注项").unwrap().1;
+    let (open, closed) = focus
+        .split_once("<details><summary>与目标一致（1 项）")
+        .unwrap();
+    assert!(open.find("CHAR_CHECK_INTEGRATED").unwrap() < open.find("ADAPTIVE_NPLN_FLAG").unwrap());
+    assert!(open.contains("运行值与文件值不同，运行值与目标默认值不同"));
+    assert!(open.contains("缺少运行值，缺少文件值，目标清单无此项"));
+    assert!(!open.contains("CAST_DIGIT_MODE"));
+    assert!(closed.contains("CAST_DIGIT_MODE"));
+
+    f.write(
+        "profile.toml",
+        "from='prod.dmbundle'\nhigh_version='8.1.4.116'\n",
+    );
+    assert_eq!(success(f.run(&["compare", "-c", "profile.toml"])), report);
+    assert!(
+        !success(f.run(&["compare", "8.1.4.80", "-c", "profile.toml"])).contains("实例 CSV 对照")
+    );
+    fails(
+        f.run(&[args.as_slice(), &["-o", "prod.dmbundle"]].concat()),
+        "路径冲突",
+    );
+    assert_eq!(
+        fs::read_to_string(f.0.join("prod.dmbundle")).unwrap(),
+        bundle
+    );
+    for extra in [
+        "8.1.4.80",
+        "--instance=export.csv",
+        "--low-version=8.1.4.80",
+    ] {
+        assert_eq!(
+            f.run(&[args.as_slice(), &[extra]].concat()).status.code(),
+            Some(2)
+        );
+    }
+    fails(f.run(&["import", "--bundle", "prod.dmbundle"]), "格式版本");
+    for (from, to, error) in [
+        ("INSTANCE 1", "DEFAULTS 1", "格式版本"),
+        (low.as_str(), "8.1.4.80", "完整达梦构建号"),
+        ("\n4\n", "\n?\n", "记录数无效"),
+        ("\n4\n", "\n5\n", "记录数不符"),
+        ("FILE_VALUE", "DEFAULT_VALUE", "FILE_VALUE"),
+    ] {
+        f.write("prod.dmbundle", &bundle.replace(from, to));
+        fails(f.run(&args), error);
+    }
+}
+
 impl Drop for Fixture {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
@@ -763,7 +829,10 @@ fn reports_usage_status_and_emits_standalone_completions() {
             .split_whitespace()
             .filter(|word| word.starts_with("--"))
         {
-            assert!(script.contains(option), "{shell} missing {option}");
+            assert!(
+                script.contains(option.trim_end_matches(']')),
+                "{shell} missing {option}"
+            );
         }
     }
 }

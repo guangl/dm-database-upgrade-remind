@@ -1,3 +1,5 @@
+mod instance;
+
 use std::cmp::Ordering;
 use std::fmt::Write;
 
@@ -13,6 +15,7 @@ pub struct Version<'a> {
 }
 
 pub struct InstanceExport<'a> {
+    pub label: &'static str,
     pub version: &'a str,
     pub source: &'a str,
     pub data: &'a Instance,
@@ -66,9 +69,12 @@ pub(super) enum Group {
     Unknown,
     Sources,
     Instance,
+    Aligned,
 }
 
 pub(super) trait Writer {
+    fn begin_fold(&mut self, rows: usize);
+    fn end_fold(&mut self);
     fn notice(&mut self, message: &str);
     fn summary(&mut self, message: &str, counts: Option<[usize; 4]>);
     fn section(&mut self, group: Group, title: &str, rows: usize);
@@ -78,6 +84,18 @@ pub(super) trait Writer {
 }
 
 impl Writer for String {
+    fn begin_fold(&mut self, rows: usize) {
+        writeln!(
+            self,
+            "\n<details><summary>与目标一致（{rows} 项）</summary>\n"
+        )
+        .unwrap();
+    }
+
+    fn end_fold(&mut self) {
+        self.push_str("\n</details>\n");
+    }
+
     fn notice(&mut self, message: &str) {
         writeln!(self, "\n> {message}").unwrap();
     }
@@ -174,32 +192,68 @@ fn instance_values(fields: &[String]) -> impl Iterator<Item = &str> {
 
 fn write_changes(out: &mut impl Writer, changed: &[[&str; 3]], instance: Option<&Instance>) {
     let Some(instance) = instance.filter(|_| !changed.is_empty()) else {
-        section(out, Group::Changed, "默认值不同", DEFAULT_HEADERS, changed);
+        out.section(Group::Changed, "默认值不同", changed.len());
+        if !changed.is_empty() {
+            out.header(DEFAULT_HEADERS);
+            for &[name, before, after] in changed {
+                out.row([
+                    name,
+                    default_label(Some(before)),
+                    default_label(Some(after)),
+                ]);
+            }
+            out.end();
+        }
         return;
     };
     out.section(Group::Changed, "默认值不同", changed.len());
-    instance_header(out, &DEFAULT_HEADERS, &instance.columns, &[]);
+    instance_header(out, &DEFAULT_HEADERS, &instance.columns, &["实例判断"]);
     for &row in changed {
-        let defaults = row.into_iter();
+        let defaults = [
+            row[0],
+            default_label(Some(row[1])),
+            default_label(Some(row[2])),
+        ]
+        .into_iter();
         if let Some(fields) = instance.rows.get(row[0]) {
-            out.row(defaults.chain(instance_values(fields)));
+            let finding = instance::assess(instance, fields, Some(Some(row[2])));
+            out.row(
+                defaults
+                    .chain(instance_values(fields))
+                    .chain([finding.reason.as_str()]),
+            );
         } else {
             let missing = std::iter::once("实例未导出此参数")
                 .chain(std::iter::repeat(""))
                 .take(instance.columns.len());
-            out.row(defaults.chain(missing));
+            out.row(defaults.chain(missing).chain(["待补采"]));
         }
     }
     out.end();
 }
 
+// Keep imported values on a single terminal line, including CSV control characters.
+fn preview(value: &str) -> String {
+    let mut chars = value.chars();
+    let mut text: String = chars
+        .by_ref()
+        .take(48)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    if chars.next().is_some() {
+        text.push('…');
+    }
+    text
+}
+
 fn compare(
     out: &mut impl Writer,
-    mut low: &[Entry<'_>],
-    mut high: &[Entry<'_>],
+    low_catalog: &[Entry<'_>],
+    high_catalog: &[Entry<'_>],
     sources: &[[&str; 3]],
     instance: Option<&Instance>,
 ) -> String {
+    let (mut low, mut high) = (low_catalog, high_catalog);
     let mut added = Vec::new();
     let mut removed = Vec::new();
     let mut changed = Vec::new();
@@ -220,9 +274,7 @@ fn compare(
             }
             Ordering::Equal => {
                 match (before, after) {
-                    (Some(old), Some(new)) if old != new => {
-                        changed.push([a, default_label(before), default_label(after)])
-                    }
+                    (Some(old), Some(new)) if old != new => changed.push([a, old, new]),
                     (Some(_), Some(_)) => {}
                     (None, Some(_)) | (Some(_), None) => {
                         missing_one.push([a, default_label(before), default_label(after)]);
@@ -262,6 +314,8 @@ fn compare(
     out.summary(&summary, Some(counts));
     write_changes(out, &changed, instance);
     write_sources(out, sources);
+    let instance_summary =
+        instance.map(|data| instance::review(out, data, Some(low_catalog), high_catalog));
     section(
         out,
         Group::Added,
@@ -297,23 +351,36 @@ fn compare(
             &missing_both,
         );
     }
-    summary
-}
-
-// Instance rows and catalogs are ordered by normalized parameter name. Advancing
-// each slice preserves a single pass across the instance comparison.
-fn instance_default<'a>(entries: &mut &[Entry<'a>], name: &str) -> &'a str {
-    while let Some((&(candidate, value), tail)) = entries.split_first() {
-        match candidate.cmp(name) {
-            Ordering::Less => *entries = tail,
-            Ordering::Greater => break,
-            Ordering::Equal => {
-                *entries = tail;
-                return default_label(value);
-            }
+    let mut terminal = summary;
+    for [name, before, after] in changed.iter().take(5) {
+        let hint = match *name {
+            "CAST_DIGIT_MODE" => "用整型列与小数常量的比较查询核对结果。",
+            "CHAR_CHECK_INTEGRATED" => "用业务中的字符导入样本核对字符完整性检查结果。",
+            _ => "核对依赖此参数的业务用例。",
+        };
+        write!(
+            terminal,
+            "\n  {}  {} → {}  {hint}",
+            preview(name),
+            preview(default_label(Some(before))),
+            preview(default_label(Some(after)))
+        )
+        .unwrap();
+        if let Some(data) = instance {
+            let reason = data.rows.get(*name).map_or_else(
+                || "实例未导出此参数".into(),
+                |fields| instance::assess(data, fields, Some(Some(after))).reason,
+            );
+            write!(terminal, " {reason}。").unwrap();
         }
     }
-    "清单无此项"
+    if changes > 5 {
+        write!(terminal, "\n  另有 {} 项，见完整报告。", changes - 5).unwrap();
+    }
+    if let Some(instance_summary) = instance_summary {
+        write!(terminal, "\n{instance_summary}").unwrap();
+    }
+    terminal
 }
 
 pub fn render(
@@ -348,15 +415,23 @@ fn write_review(
     high: Version<'_>,
     instance: Option<InstanceExport<'_>>,
 ) -> String {
+    let source_number = low
+        .as_ref()
+        .map(|v| v.number)
+        .or_else(|| instance.as_ref().map(|i| i.version))
+        .unwrap_or("待核实");
+    let mut terminal = format!("{source_number} → {}\n", high.number);
     for (label, version) in [("源", low.as_ref()), ("目标", Some(&high))] {
         if let Some(version) = version
             && !version.verified
         {
-            out.notice(&format!(
+            let notice = format!(
                 "{label}清单（{} 项）：{}。单侧缺项可能来自漏导。",
                 version.defaults.len(),
                 crate::defaults::UNVERIFIED
-            ));
+            );
+            out.notice(&notice);
+            writeln!(terminal, "{notice}").unwrap();
         }
     }
     let mut sources = Vec::with_capacity(3);
@@ -365,7 +440,7 @@ fn write_review(
     }
     sources.push(["高版本默认参数清单", high.number, high.source]);
     if let Some(export) = &instance {
-        sources.push(["源实例 CSV", export.version, export.source]);
+        sources.push([export.label, export.version, export.source]);
     }
     let summary = if let Some(low) = &low {
         compare(
@@ -379,37 +454,20 @@ fn write_review(
         let message = "源构建缺少默认参数清单，本次仅提供实例对照。";
         out.summary(message, None);
         write_sources(out, &sources);
-        message.into()
+        let mut summary = message.to_owned();
+        if let Some(export) = instance {
+            write!(
+                summary,
+                "\n{}",
+                instance::review(out, export.data, None, high.defaults)
+            )
+            .unwrap();
+        }
+        summary
     };
 
-    if let Some(export) = instance {
-        out.section(Group::Instance, "实例 CSV 对照", export.data.rows.len());
-        if export.data.rows.is_empty() {
-            return summary;
-        }
-        instance_header(
-            out,
-            &DEFAULT_HEADERS[..1],
-            &export.data.columns,
-            &DEFAULT_HEADERS[1..],
-        );
-        let mut low_entries = low.map(|v| v.defaults);
-        let mut high_entries = high.defaults;
-        for (name, fields) in &export.data.rows {
-            let before = low_entries
-                .as_mut()
-                .map_or("待核实", |entries| instance_default(entries, name));
-            let after = instance_default(&mut high_entries, name);
-            let values = instance_values(fields);
-            out.row(
-                std::iter::once(name.as_str())
-                    .chain(values)
-                    .chain([before, after]),
-            );
-        }
-        out.end();
-    }
-    summary
+    terminal.push_str(&summary);
+    terminal
 }
 
 #[cfg(test)]
@@ -518,6 +576,7 @@ mod tests {
                 defaults: &new,
             },
             Some(InstanceExport {
+                label: "源实例 CSV",
                 version: "v1",
                 source: "export.csv",
                 data: &data,
@@ -527,7 +586,7 @@ mod tests {
         let (comparison, instance) = report.split_once("## 实例 CSV 对照").unwrap();
         assert!(!comparison.contains("SAME"));
         assert!(!comparison.contains("EXTRA"));
-        assert!(comparison.contains("## 仅目标清单有\n\n无。"));
+        assert!(report.contains("## 仅目标清单有\n\n无。"));
         assert!(comparison.contains("| 参数名 | 低版本默认值 | 高版本默认值 | 实例 CSV · PARA_VALUE | 实例 CSV · SESS_VALUE |"));
         assert!(comparison.contains("| P | 1 | 2 | 2 | （空字段） |"));
         assert!(comparison.contains("| 源实例 CSV | v1 | export.csv |"));
@@ -546,9 +605,9 @@ mod tests {
             &[["P", "0", "1"], ["Q", "2", "3"]],
             Some(&instance),
         );
-        assert!(out.contains("| 参数名 | 低版本默认值 | 高版本默认值 | 实例 CSV · X&#124;Y | 实例 CSV · NOTE |\n| --- | --- | --- | --- | --- |"));
-        assert!(out.contains("| P | 0 | 1 | a&#124;b | （空字段） |\n"));
-        assert!(out.contains("| Q | 2 | 3 | 实例未导出此参数 |  |\n"));
+        assert!(out.contains("| 参数名 | 低版本默认值 | 高版本默认值 | 实例 CSV · X&#124;Y | 实例 CSV · NOTE | 实例判断 |\n| --- | --- | --- | --- | --- | --- |"));
+        assert!(out.contains("| P | 0 | 1 | a&#124;b | （空字段） | 缺少运行值，缺少文件值 |\n"));
+        assert!(out.contains("| Q | 2 | 3 | 实例未导出此参数 |  | 待补采 |\n"));
 
         out.clear();
         write_changes(&mut out, &[], Some(&instance));
@@ -571,6 +630,7 @@ mod tests {
                 defaults: &high,
             },
             Some(InstanceExport {
+                label: "源实例 CSV",
                 version: "v1",
                 source: "a",
                 data: &data,
@@ -580,16 +640,6 @@ mod tests {
         assert!(!report.contains("## 默认值不同"));
         assert!(report.contains("| 源实例 CSV | v1 | a |"));
         assert!(report.contains("| P | 5 | 待核实 | 5 |"));
-    }
-
-    #[test]
-    fn instance_lookup_skips_unexported_names_and_preserves_unknown_values() {
-        let defaults = [("A", Some("1")), ("B", None), ("D", Some("4"))];
-        let mut cursor = defaults.as_slice();
-        assert_eq!(instance_default(&mut cursor, "B"), "待核实");
-        assert_eq!(instance_default(&mut cursor, "C"), "清单无此项");
-        assert_eq!(instance_default(&mut cursor, "D"), "4");
-        assert_eq!(instance_default(&mut cursor, "E"), "清单无此项");
     }
 
     #[test]

@@ -1,11 +1,48 @@
 use std::collections::{BTreeMap, HashSet};
-use std::io::{self, Read};
+use std::io::{self, BufRead, BufReader, Read};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Instance {
     /// Original headers, in CSV order, excluding the parameter-name column.
     pub columns: Vec<String>,
     pub rows: BTreeMap<String, Vec<String>>,
+}
+
+pub fn bundle_line(input: &mut impl BufRead) -> Result<String, String> {
+    let mut line = String::new();
+    input
+        .read_line(&mut line)
+        .map_err(|e| format!("读取采集文件失败：{e}"))?;
+    Ok(line.trim_end_matches(['\n', '\r']).to_owned())
+}
+
+pub fn bundle_build(
+    input: &mut impl BufRead,
+    header: &str,
+) -> Result<crate::releases::Build, String> {
+    if bundle_line(input)?.trim_start_matches('\u{feff}') != header {
+        return Err(format!("采集文件标识或格式版本不正确，需要 {header}"));
+    }
+    crate::releases::parse(&bundle_line(input)?)
+}
+
+pub fn instance_bundle(reader: impl Read) -> Result<(String, Instance), String> {
+    let mut input = BufReader::new(reader);
+    let build = bundle_build(&mut input, "DM-UPGRADE-INSTANCE 1")?;
+    let count: usize = bundle_line(&mut input)?
+        .parse()
+        .map_err(|_| "实例包记录数无效")?;
+    let data = instance(input)?;
+    if data.columns != ["PARA_VALUE", "FILE_VALUE"] {
+        return Err("实例包需要 PARA_VALUE、FILE_VALUE 两列".into());
+    }
+    if data.rows.len() != count {
+        return Err(format!(
+            "实例包记录数不符：预期 {count}，读出 {}",
+            data.rows.len()
+        ));
+    }
+    Ok((build.number(), data))
 }
 
 // The csv crate tolerates malformed quotes. Check the grammar while it fills

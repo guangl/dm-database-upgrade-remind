@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export one Dameng build's defaults and independently queried counts."""
+"""Export a versioned Dameng defaults catalog or source instance snapshot."""
 
 import argparse
 from contextlib import closing
@@ -49,17 +49,26 @@ def server_build(server_version, build_version, id_code, dminit=None):
     return base if match[1] is None else f"{base} Pack{match[1]}"
 
 
-def collect(cursor, destination, dminit=None):
+def collect(cursor, destination, dminit=None, *, instance=False):
     cursor.execute("SELECT SVR_VERSION, BUILD_VERSION, ID_CODE FROM V$INSTANCE")
     versions = cursor.fetchall()
     if len(versions) != 1:
         raise ValueError("V$INSTANCE 必须返回一条实例记录")
     version = server_build(*versions[0], dminit=dminit)
-    cursor.execute("SELECT COUNT(*), COUNT(DISTINCT PARA_NAME), COUNT(*) - COUNT(DEFAULT_VALUE) FROM V$DM_INI")
-    counts = tuple(cursor.fetchone())
-    cursor.execute("SELECT PARA_NAME, DEFAULT_VALUE FROM V$DM_INI ORDER BY PARA_NAME")
+    if instance:
+        cursor.execute("SELECT COUNT(*), COUNT(DISTINCT PARA_NAME) FROM V$DM_INI")
+        counts = tuple(cursor.fetchone())
+        cursor.execute("SELECT PARA_NAME, PARA_VALUE, FILE_VALUE FROM V$DM_INI ORDER BY PARA_NAME")
+        columns = ("NAME", "PARA_VALUE", "FILE_VALUE")
+    else:
+        cursor.execute("SELECT COUNT(*), COUNT(DISTINCT PARA_NAME), COUNT(*) - COUNT(DEFAULT_VALUE) FROM V$DM_INI")
+        counts = tuple(cursor.fetchone())
+        cursor.execute("SELECT PARA_NAME, DEFAULT_VALUE FROM V$DM_INI ORDER BY PARA_NAME")
+        columns = ("NAME", "DEFAULT_VALUE", "IS_NULL")
     rows = cursor.fetchall()
-    actual = (len(rows), len({name for name, value in rows}), sum(value is None for name, value in rows))
+    actual = (len(rows), len({row[0] for row in rows}))
+    if not instance:
+        actual += (sum(value is None for name, value in rows),)
     if not rows or counts != actual or actual[0] != actual[1]:
         raise ValueError(f"参数记录与源库统计不符或存在重复名称：源库 {counts}，读出 {actual}")
     temp_path = None
@@ -67,15 +76,21 @@ def collect(cursor, destination, dminit=None):
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", delete=False,
                                          dir=destination.parent) as output:
             temp_path = Path(output.name)
-            output.write(f"DM-UPGRADE-DEFAULTS 1\n{version}\n{','.join(map(str, actual))}\n")
+            if instance:
+                output.write(f"DM-UPGRADE-INSTANCE 1\n{version}\n{len(rows)}\n")
+            else:
+                output.write(f"DM-UPGRADE-DEFAULTS 1\n{version}\n{','.join(map(str, actual))}\n")
             writer = csv.writer(output)
-            writer.writerow(("NAME", "DEFAULT_VALUE", "IS_NULL"))
-            for name, value in rows:
+            writer.writerow(columns)
+            for name, *values in rows:
                 if not isinstance(name, str) or not re.fullmatch(r"[A-Z0-9_]+", name):
                     raise ValueError(f"无效的参数名 {name!r}")
-                if value is not None and not isinstance(value, str):
-                    raise ValueError(f"{name} 的默认值并非字符串或 SQL NULL")
-                writer.writerow((name, value, int(value is None)))
+                if any(value is not None and not isinstance(value, str) for value in values):
+                    raise ValueError(f"{name} 的值并非字符串或 SQL NULL")
+                if instance:
+                    writer.writerow((name, *values))
+                else:
+                    writer.writerow((name, values[0], int(values[0] is None)))
         os.replace(temp_path, destination)
     finally:
         if temp_path is not None and temp_path.exists():
@@ -84,13 +99,15 @@ def collect(cursor, destination, dminit=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="只读采集达梦构建号、默认参数与统计，供 upgrade-remind import --bundle 导入")
+    parser = argparse.ArgumentParser(description="只读采集达梦版本默认参数，或用 --instance 采集源构建号、实例运行值与文件值")
+    parser.add_argument("--instance", action="store_true", help="采集实例运行值与文件值，供 compare --from 使用")
     parser.add_argument("--host", default="localhost", help="数据库主机，默认 localhost")
     parser.add_argument("--port", type=int, default=5236, help="数据库端口，默认 5236")
     parser.add_argument("--user", required=True, help="有权查询 V$INSTANCE 和 V$DM_INI 的用户名")
     parser.add_argument("--dminit", help="源实例同一安装包的 dminit 程序路径，使用 HELP 核对 Pack")
-    parser.add_argument("-o", "--output", type=Path, default=Path("defaults.dmbundle"), help="采集文件路径")
+    parser.add_argument("-o", "--output", type=Path, help="采集文件路径")
     args = parser.parse_args()
+    destination = args.output or Path("instance.dmbundle" if args.instance else "defaults.dmbundle")
     try:
         import dmPython
     except ImportError as error:
@@ -99,10 +116,11 @@ def main():
         with closing(dmPython.connect(server=args.host, port=args.port, user=args.user,
                                       local_code=dmPython.PG_UTF8, password=getpass.getpass("数据库密码："))) as conn:
             with closing(conn.cursor()) as cursor:
-                version, count = collect(cursor, args.output, args.dminit)
+                version, count = collect(cursor, destination, args.dminit, instance=args.instance)
     except (dmPython.Error, OSError, ValueError, subprocess.SubprocessError, EOFError) as error:
         parser.exit(1, f"采集失败：{error}\n")
-    print(f"已采集 {version}，{count} 项默认参数：{args.output}")
+    kind = "实例参数" if args.instance else "默认参数"
+    print(f"已采集 {version}，{count} 项{kind}：{destination}")
 
 
 if __name__ == "__main__":

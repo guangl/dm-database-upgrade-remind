@@ -2,7 +2,7 @@ use crate::{catalog, input, manager, releases};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
 
@@ -58,19 +58,8 @@ fn entries(rows: &Rows) -> impl Iterator<Item = (&str, Option<&str>)> {
 
 pub fn import_bundle(reader: impl Read) -> Result<String, String> {
     let mut input = BufReader::new(reader);
-    let mut line = String::new();
-    let mut field = || -> Result<String, String> {
-        line.clear();
-        input
-            .read_line(&mut line)
-            .map_err(|e| format!("读取采集文件失败：{e}"))?;
-        Ok(line.trim_end_matches(['\n', '\r']).to_owned())
-    };
-    if field()?.trim_start_matches('\u{feff}') != BUNDLE_HEADER {
-        return Err("采集文件标识或格式版本不正确，请使用 collect_defaults.py 生成文件".into());
-    }
-    let build = releases::parse(&field()?)?;
-    let counts = field()?.parse::<Counts>()?;
+    let build = input::bundle_build(&mut input, BUNDLE_HEADER)?;
+    let counts = input::bundle_line(&mut input)?.parse::<Counts>()?;
     let rows = parse(input, true)?;
     store(&build, rows, Some(counts))
 }

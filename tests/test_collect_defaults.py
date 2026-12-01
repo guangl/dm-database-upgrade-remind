@@ -79,6 +79,34 @@ class CollectorTests(unittest.TestCase):
                     collector.collect(cursor, target)
                 self.assertEqual(target.read_bytes(), previous)
 
+    @unittest.skipUnless(TOOL, "requires CLI path")
+    def test_instance_bundle_offline_review(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "prod.dmbundle"
+            cursor = Mock()
+            rows = [("CAST_DIGIT_MODE", "0", "0"), ("TEST_STR", ' 文,字"', None)]
+            cursor.fetchall.side_effect = [[SERVER], rows]
+            cursor.fetchone.return_value = (2, 2)
+            collector.collect(cursor, target, instance=True)
+            self.assertEqual([call.args[0] for call in cursor.execute.call_args_list], [
+                "SELECT SVR_VERSION, BUILD_VERSION, ID_CODE FROM V$INSTANCE",
+                "SELECT COUNT(*), COUNT(DISTINCT PARA_NAME) FROM V$DM_INI",
+                "SELECT PARA_NAME, PARA_VALUE, FILE_VALUE FROM V$DM_INI ORDER BY PARA_NAME",
+            ])
+            original = target.read_bytes()
+            env = dict(os.environ, DM_PLUGIN_DATA_DIR=folder, DM_PLUGIN_CONFIG_DIR=folder)
+            report = subprocess.run([TOOL, "compare", "--from", "-", "--to", "8.1.4.116"],
+                                    cwd=folder, env=env, input=original, capture_output=True, check=True)
+            text = report.stdout.decode()
+            self.assertIn(BUILD + " Pack5", text)
+            self.assertIn("源构建缺少默认参数清单", text)
+            self.assertIn("运行值、文件值均与目标默认值一致", text)
+            self.assertIn("缺少文件值，目标清单无此项", text)
+            cursor.fetchall.side_effect = [[SERVER], rows[:1]]
+            with self.assertRaises(ValueError):
+                collector.collect(cursor, target, instance=True)
+            self.assertEqual(target.read_bytes(), original)
+
 
 if __name__ == "__main__":
     unittest.main()
