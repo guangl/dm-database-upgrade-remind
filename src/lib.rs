@@ -168,7 +168,11 @@ fn compare(
     if low_build == high_build {
         return Err(Failure::Runtime("低版本和高版本的版本号相同".into()));
     }
-    let missing = |n: &str| format!("未收录版本 {n}。可用 --import-defaults 导入默认参数");
+    let missing = |n: &str| {
+        format!(
+            "未收录版本 {n}。可运行发行包中的 scripts/collect_defaults.py 采集，再用 upgrade-remind import --bundle defaults.dmbundle 导入；已有 CSV 可用 upgrade-remind import '{n}' defaults.csv"
+        )
+    };
     let high = defaults::find(&high_build)?.ok_or_else(|| missing(&high_number))?;
     let low = defaults::find(&low_build)?;
     if low.is_none() && instance_path.is_none() {
