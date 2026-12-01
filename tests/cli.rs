@@ -38,6 +38,8 @@ impl Fixture {
             .env("HOME", &self.0)
             .env("USERPROFILE", &self.0)
             .env("PATH", self.0.join("bin"))
+            .env_remove("DM_PLUGIN_DATA_DIR")
+            .env_remove("DM_PLUGIN_CONFIG_DIR")
             .env_remove("DAMENG_CLI_HOME")
             .env_remove("XDG_CONFIG_HOME")
             .env_remove("XDG_DATA_HOME");
@@ -378,7 +380,7 @@ fn plugin_discovery_is_offline_and_independent_of_review_settings() {
     let response = success(fixture.run(&["--dameng-plugin-info"]));
     let metadata: toml::Table = toml::from_str(&response).unwrap();
     assert_eq!(metadata["api_version"].as_integer(), Some(1));
-    assert_eq!(metadata["id"].as_str(), Some("dm-upgrade-remind"));
+    assert_eq!(metadata["id"].as_str(), Some("@guangl/upgrade-remind"));
     assert_eq!(metadata["name"].as_str(), Some("达梦数据库升级参数评审"));
     assert_eq!(
         metadata["description"].as_str(),
@@ -474,7 +476,7 @@ fn explicit_manager_home_wins_and_regular_reviews_do_not_install_a_database() {
         success(run(args));
         assert!(!root.join("dm-upgrade-remind").exists());
     }
-    let expected = root.join("dm-upgrade-remind/versions.duckdb");
+    let expected = root.join("@guangl/upgrade-remind/versions.duckdb");
     let installed = success(run(&["--install-data"]));
     assert!(
         std::fs::canonicalize(installed.trim_end()).unwrap() == expected.canonicalize().unwrap()
@@ -498,7 +500,7 @@ fn installs_to_xdg_idempotently_without_overwriting_different_content() {
             .output()
             .unwrap()
     };
-    let db = xdg.join("dm-cli/data/dm-upgrade-remind/versions.duckdb");
+    let db = xdg.join("dm-cli/data/@guangl/upgrade-remind/versions.duckdb");
     for _ in 0..2 {
         let out = success(run(&["--install-data"]));
         assert_eq!(PathBuf::from(out.trim_end()), db);
@@ -540,7 +542,7 @@ fn empty_override_is_rejected_and_relative_xdg_uses_home_fallback() {
         PathBuf::from(out.trim_end()),
         fixture
             .0
-            .join(".local/share/dm-cli/data/dm-upgrade-remind/versions.duckdb")
+            .join(".local/share/dm-cli/data/@guangl/upgrade-remind/versions.duckdb")
     );
     fails(
         fixture
@@ -582,7 +584,7 @@ printf '%s\n' "$HOME/custom data""#,
     let path = success(fixture.run(&["--install-data"]));
     let expected = fixture
         .0
-        .join("custom data/dm-upgrade-remind/versions.duckdb");
+        .join("custom data/@guangl/upgrade-remind/versions.duckdb");
     assert_eq!(PathBuf::from(path.trim_end()), expected);
     assert!(expected.is_file());
     script("echo 'manager config invalid' >&2; exit 1");
@@ -613,7 +615,9 @@ fn concurrent_installers_publish_one_complete_snapshot() {
     for process in processes {
         success(process.wait_with_output().unwrap());
     }
-    let parent = fixture.0.join(".local/share/dm-cli/data/dm-upgrade-remind");
+    let parent = fixture
+        .0
+        .join(".local/share/dm-cli/data/@guangl/upgrade-remind");
     assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
     assert_eq!(
         fs::read(parent.join("versions.duckdb")).unwrap(),
@@ -683,13 +687,10 @@ fn detects_piped_csv_when_no_instance_is_selected() {
         include_str!("../config.example.toml"),
     );
     assert!(success(with_pipe(&fixture, &[], b"NAME,X\nPIPE_INPUT,x")).contains("PIPE_INPUT"));
+    // An empty CSV pipe would fail if the CLI ignored the explicit file.
     assert!(
-        success(with_pipe(
-            &fixture,
-            &["--instance", "export.csv"],
-            b"ignored"
-        ))
-        .contains("EXAMPLE_PARAMETER")
+        success(with_pipe(&fixture, &["--instance", "export.csv"], b""))
+            .contains("EXAMPLE_PARAMETER")
     );
 }
 
@@ -734,4 +735,267 @@ fn reports_usage_status_and_emits_standalone_completions() {
             assert!(script.contains(option), "{shell} missing {option}");
         }
     }
+}
+
+#[test]
+fn manually_recorded_builds_are_ordered_and_deduplicated_across_runs() {
+    let f = Fixture::new();
+    let (_, built_in) = listed_versions(&f);
+    let original = success(f.run(&["--list-versions"]));
+    let record = |v: &str| success(f.run(&["--record-version", v]));
+    assert!(record(&built_in.to_lowercase()).contains("重复"));
+    let older = "V8.1.4.99-Build(2026.01.01-9)ENT Pack12";
+    let new = "V8.1.4.116-Build(2026.01.01-9)ENT Pack2";
+    let revision = "V8.1.4.116-Build(2026.01.01-10)ENT Pack2";
+    let pack = "V8.1.4.116-Build(2026.01.01-10)ENT Pack10";
+    let other = "V8.1.4.116-Build(2026.01.01-10)STD";
+    assert!(record(new).contains(&format!("新版：{built_in} →")));
+    assert!(record(older).contains(&format!("当前最高：{new}")));
+    assert!(record(revision).contains(&format!("新版：{new} →")));
+    assert!(record(pack).contains(&format!("新版：{revision} →")));
+    assert!(record(" v8.1.4.0116-build(2026.01.01-010)ent  pack010 ").contains("重复"));
+    assert!(record(other).contains("首次登记 STD"));
+    assert!(record(older).contains("重复"));
+    let known = success(f.run(&["--list-known-versions"]));
+    let lines: Vec<_> = known.lines().collect();
+    assert_eq!(lines.len(), original.lines().count() + 5);
+    assert_eq!(&lines[lines.len() - 4..], &[new, revision, pack, other]);
+    assert_eq!(success(f.run(&["--list-versions"])), original);
+    for number in [
+        "8.1.4.116",
+        "V8.1.4.116-Build(2026.02.30-10)ENT",
+        "V8.1.4.116-Build(2026.01.01-10)ENT Pack",
+        "V8.1.4.116-Build(2026.01.01-10)ENT\nPack7",
+    ] {
+        let out = f.run(&["--record-version", number]);
+        assert_eq!(out.status.code(), Some(2));
+        fails(out, "完整达梦构建号");
+    }
+    assert_eq!(success(f.run(&["--list-known-versions"])), known);
+}
+
+#[test]
+fn concurrent_registrations_only_report_one_new_build() {
+    use std::process::Stdio;
+    let f = Fixture::new();
+    let number = "V8.1.4.117-Build(2026.01.01-1)ENT Pack1";
+    let mut children = Vec::new();
+    for _ in 0..8 {
+        children.push(
+            f.command()
+                .args(["--record-version", number])
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+    }
+    let messages: Vec<_> = children
+        .into_iter()
+        .map(|c| success(c.wait_with_output().unwrap()))
+        .collect();
+    assert_eq!(messages.iter().filter(|s| s.starts_with("新版")).count(), 1);
+    assert_eq!(messages.iter().filter(|s| s.contains("重复")).count(), 7);
+    let list = success(f.run(&["--list-known-versions"]));
+    assert_eq!(list.lines().filter(|&v| v == number).count(), 1);
+}
+
+#[test]
+fn corrupt_manual_history_is_preserved() {
+    let f = Fixture::new();
+    let path = f.0.join("dm-upgrade-remind/manual-versions.txt");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "broken\n").unwrap();
+    let result = f
+        .command()
+        .env("DAMENG_CLI_HOME", &f.0)
+        .args(["--record-version", "V8.1.4.117-Build(2026.10.01-1)ENT"])
+        .output()
+        .unwrap();
+    fails(result, "版本记录无效");
+    assert_eq!(fs::read_to_string(path).unwrap(), "broken\n");
+}
+
+#[test]
+fn imports_persistent_defaults_and_compares_both_directions() {
+    let f = Fixture::new();
+    let (low, _) = listed_versions(&f);
+    let new = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    let alias = "v8.1.4.120-build(2026.10.12-099)ent pack02";
+    f.write("one.csv", "\u{feff}PARA_NAME,DEFAULT_VALUE\r\nCAST_DIGIT_MODE,7\r\nTEST_NULL,\r\nTEST_TEXT,\" hello,world \"\r\n");
+    let import = |v: &str, path: &str| f.run(&["--import-defaults", v, path]);
+    assert!(success(import(new, "one.csv")).contains("3 项"));
+    fs::remove_file(f.0.join("one.csv")).unwrap();
+    assert!(success(f.run(&["--list-known-versions"])).contains(new));
+    assert!(success(f.run(&["--record-version", alias])).contains("重复"));
+    f.write(
+        "two.csv",
+        "NAME,DEFAULT_VALUE\nTEST_TEXT,\" hello,world \"\nTEST_NULL,\nCAST_DIGIT_MODE,7\n",
+    );
+    assert!(success(import(alias, "two.csv")).contains("相同清单"));
+    f.write("bad.csv", "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,9\n");
+    fails(import(new, "bad.csv"), "不同");
+    let report = success(f.run(&["--low-version", &low, "--high-version", alias]));
+    assert!(report.contains("| CAST_DIGIT_MODE | 1 | 7 |"));
+    assert!(report.contains("| TEST_NULL | 待核实 |"));
+    assert!(report.contains("&nbsp;hello,world&nbsp;"));
+    let reverse = success(f.run(&["--low-version", new, "--high-version", &low]));
+    assert!(reverse.contains("| CAST_DIGIT_MODE | 7 | 1 |"));
+    fails(
+        f.run(&["--low-version", new, "--high-version", alias]),
+        "相同",
+    );
+    fails(import(new, "export.csv"), "DEFAULT_VALUE");
+    fails(import(&low, "two.csv"), "不同");
+    let origin = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("catalogs/8.1.4.80-pack24.csv");
+    assert!(success(import(&low, origin.to_str().unwrap())).contains("相同清单"));
+}
+
+#[test]
+fn invalid_default_exports_leave_registered_build_without_a_snapshot() {
+    let f = Fixture::new();
+    let (low, _) = listed_versions(&f);
+    let new = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    success(f.run(&["--record-version", new]));
+    for (csv, error) in [
+        ("PARA_NAME,PARA_VALUE\nA,1\n", "DEFAULT_VALUE"),
+        ("NAME,DEFAULT_VALUE\nA,1\na,2\n", "重复"),
+        ("NAME,DEFAULT_VALUE\na/b,1\n", "无效"),
+        ("NAME,DEFAULT_VALUE\n", "记录"),
+    ] {
+        f.write("defaults.csv", csv);
+        fails(f.run(&["--import-defaults", new, "defaults.csv"]), error);
+        fails(
+            f.run(&["--low-version", &low, "--high-version", new]),
+            "未收录",
+        );
+    }
+    f.write("defaults.csv", "NAME,DEFAULT_VALUE\nA,001\n");
+    let input = fs::File::open(f.0.join("defaults.csv")).unwrap();
+    assert!(
+        success(
+            f.command()
+                .args(["--import-defaults", new, "-"])
+                .stdin(input)
+                .output()
+                .unwrap()
+        )
+        .contains("已导入")
+    );
+}
+
+#[test]
+fn short_command_runs_the_full_import_and_review_workflow() {
+    let f = Fixture::new();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_upgrade-remind"))
+            .current_dir(&f.0)
+            .env("DAMENG_CLI_HOME", &f.0)
+            .env("PATH", f.0.join("bin"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let (low, _) = listed_versions(&f);
+    let new = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    f.write(
+        "default values.csv",
+        "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,7\n",
+    );
+    assert!(success(run(&["help", "import"])).contains("upgrade-remind import <BUILD> [CSV]"));
+    assert!(success(run(&["add", new])).contains("新版"));
+    assert!(success(run(&["import", new, "default values.csv"])).contains("1 项"));
+    assert!(success(run(&["list"])).lines().any(|n| n == new));
+    success(run(&["compare", &low, new, "-o", "review.md"]));
+    assert!(
+        fs::read_to_string(f.0.join("review.md"))
+            .unwrap()
+            .contains("| CAST_DIGIT_MODE | 1 | 7 |")
+    );
+    assert_eq!(run(&["--list-versions", "add", new]).status.code(), Some(2));
+}
+
+#[test]
+fn dm_completion_uses_host_catalog_clap_options_and_working_directory() {
+    let f = Fixture::new();
+    let data = f.0.join("host data");
+    let call = |args: &[&str]| {
+        success(
+            f.command()
+                .env("DM_PLUGIN_DATA_DIR", &data)
+                .args(args)
+                .output()
+                .unwrap(),
+        )
+    };
+    assert_eq!(call(&["__complete", "imp"]), "import\n");
+    assert_eq!(
+        call(&["__complete", "compare", "--log-level", "de"]),
+        "debug\n"
+    );
+    assert_eq!(call(&["__complete", "compare", "--conf"]), "--config\n");
+    let new = "V8.1.4.987-Build(2026.01.01-1)ENT Pack2";
+    assert!(call(&["__complete", "import", "V8.1.4.987"]).is_empty());
+    assert!(!data.exists());
+    call(&["add", new]);
+    assert!(data.join("manual-versions.txt").is_file());
+    assert_eq!(
+        call(&["__complete", "--import-defaults", "V8.1.4.987"]),
+        format!("{new}\n")
+    );
+    f.write("export with spaces.csv", "");
+    assert_eq!(
+        call(&["__complete", "import", new, "export with"]),
+        "export with spaces.csv\n"
+    );
+    let manifest: toml::Table = include_str!("../dm-plugin.toml").parse().unwrap();
+    assert_eq!(
+        manifest["version"].as_str(),
+        Some(env!("CARGO_PKG_VERSION"))
+    );
+    assert_eq!(manifest["name"].as_str(), Some("@guangl/upgrade-remind"));
+    assert_eq!(manifest["completion"].as_bool(), Some(true));
+}
+
+#[test]
+fn scoped_directories_preserve_legacy_history_and_respect_host_config() {
+    let f = Fixture::new();
+    let run = |args: &[&str]| {
+        f.command()
+            .env("DAMENG_CLI_HOME", &f.0)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let legacy = f.0.join("dm-upgrade-remind");
+    fs::create_dir(&legacy).unwrap();
+    let build = "V8.1.4.120-Build(2026.01.01-123)ENT Pack2";
+    fs::write(legacy.join("manual-versions.txt"), format!("{build}\n")).unwrap();
+    assert!(success(run(&["list"])).lines().any(|line| line == build));
+    assert!(success(run(&["add", build])).contains("重复"));
+    let scoped = f.0.join("@guangl/upgrade-remind");
+    fs::create_dir_all(&scoped).unwrap();
+    fs::write(
+        scoped.join("config.toml"),
+        include_str!("../config.example.toml"),
+    )
+    .unwrap();
+    assert!(!success(run(&["list"])).lines().any(|line| line == build));
+    assert!(success(run(&["compare"])).contains("默认值不同"));
+    let config = f.0.join("host config");
+    fs::create_dir(&config).unwrap();
+    fs::write(
+        config.join("config.toml"),
+        include_str!("../config.example.toml"),
+    )
+    .unwrap();
+    assert!(
+        success(
+            f.command()
+                .env("DM_PLUGIN_CONFIG_DIR", &config)
+                .arg("compare")
+                .output()
+                .unwrap()
+        )
+        .contains("默认值不同")
+    );
 }

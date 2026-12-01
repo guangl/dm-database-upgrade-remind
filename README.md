@@ -9,6 +9,22 @@
 - [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、管道用法、Bash/Zsh 补全、退出码和 `dm-cli` 插件管理命令。
 - [GitHub 仓库与发布指南](docs/github.md)包含源码提交流程、CI 检查、标签发布、发行包下载与校验。
 
+## upgrade-remind 短命令
+
+在仓库根目录执行 `cargo install --path . --locked --bin upgrade-remind`。用完整构建号替换下例中的版本变量。
+
+```sh
+upgrade-remind import "$build" defaults.csv
+upgrade-remind list
+upgrade-remind compare "$low" "$build" -o review.md
+```
+
+仅登记版本时使用 `upgrade-remind add "$build"`。该程序可通过支持命名空间的管理器执行 `dm-cli install ./target/release/upgrade-remind` 注册为`@guangl/upgrade-remind` 插件。
+
+插件标识采用 `@作者名/插件名`。本项目的标识是 `@guangl/upgrade-remind`，独立终端命令是 `upgrade-remind`。本机实测 `dm 0.4.1` 不接受带命名空间的插件名，该版本可直接运行独立命令。安装到支持命名空间与动态补全的 `dm` 宿主后，使用 `dm @guangl/upgrade-remind` 即可通过宿主补全插件参数。[安装与启用](docs/cli.md#通过-dm-使用插件补全)
+
+交互式 Shell 支持 Bash 和 Zsh，可在终端按 Tab 补全子命令、构建号和文件路径。[启用补全](docs/cli.md#bash-和-zsh-补全)
+
 ## 首次使用
 
 从[最新发行版](https://github.com/guangl/dm-upgrade-remind/releases/latest)下载对应平台的压缩包，按[发行包校验步骤](docs/github.md#下载校验和使用)核对 SHA-256 后解压。在解压目录运行：
@@ -32,29 +48,29 @@ cargo build --release --locked
 
 ## 接入 dameng_cli
 
-在本项目目录构建后，使用插件管理器 `dm-cli` 安装和查看。插件 ID 为 `dm-upgrade-remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
+以下管理命令要求宿主支持带命名空间的 ID。插件 ID 为 `@guangl/upgrade-remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
 
 ```sh
 cargo build --release --locked
 dm-cli install ./target/release/dm-upgrade-remind
-dm-cli show dm-upgrade-remind
+dm-cli show @guangl/upgrade-remind
 ```
 
 如果管理器中已有旧 ID `dm_upgrade_remind`，请先安装并验证新 ID，再移除旧记录。具体命令见[旧插件迁移](docs/cli.md#迁移旧插件)。
 
-运行评审时直接调用 `./target/release/dm-upgrade-remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade dm-upgrade-remind` 升级。
+运行评审时直接调用 `./target/release/dm-upgrade-remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade @guangl/upgrade-remind` 升级。
 
 ## dm-cli 目录
 
 使用支持 `config --path` 的管理器，可直接查找已安装的程序并部署 SQL 资料库。
 
 ```sh
-plugin=$(dm-cli show dm-upgrade-remind --path)
+plugin=$(dm-cli show @guangl/upgrade-remind --path)
 "$plugin" --install-data
-duckdb -readonly "$(dm-cli config --path data)/dm-upgrade-remind/versions.duckdb"
+duckdb -readonly "$(dm-cli config --path data)/@guangl/upgrade-remind/versions.duckdb"
 ```
 
-默认全局配置为 `~/.config/dm-cli/dm-upgrade-remind.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/dm-upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。显式部署遇到内容不同的已有文件时会提示冲突，以保留已有版本资料。
+默认全局配置为 `~/.config/dm-cli/@guangl/upgrade-remind/config.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/@guangl/upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。显式部署遇到内容不同的已有文件时会提示冲突，以保留已有版本资料。
 
 ## 选择版本
 
@@ -74,6 +90,8 @@ cargo run --locked -- --low-version "$low" --high-version "$high" --output revie
 
 报告记录两个版本和清单来源。它按参数名列出仅高版本有、仅低版本有、双方都有但默认值不同的参数。无法确认的默认值标为「待核实」。仅低版本清单有的参数，仍需结合版本说明核实是否废弃或改名。
 
+手动收录新构建时，可用 `--import-defaults "$build" defaults.csv` 将该构建的默认参数导入本机供评审使用。[导出 SQL 与导入用法](docs/cli.md#导入一个构建的默认参数)
+
 ## 对照实例
 
 在同一条命令中加入源实例的 CSV，即可在报告中并列查看实例导出字段与版本默认值。
@@ -90,7 +108,7 @@ PARA_NAME,PARA_VALUE,FILE_VALUE
 COMPATIBLE_MODE,2,2
 ```
 
-目标版本须有内置清单。源实例的版本尚未收录时，仍可用完整源版本号和 CSV 对照目标，此时只生成实例对照表，低版本默认值标为「待核实」。
+目标版本须有内置或本地导入的清单。源实例的版本尚未收录时，仍可用完整源版本号和 CSV 对照目标，此时只生成实例对照表，低版本默认值标为「待核实」。
 
 同一参数即使在实例中已经调到了目标默认值，只要两个版本的默认值不同，仍会进入版本差异清单。反过来，实例单独调过的参数不会因此成为版本差异。清单供 DBA 选择升级验证项，不推断升级后的实例生效值，也不生成改参指令。
 

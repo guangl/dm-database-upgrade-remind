@@ -6,7 +6,8 @@ use std::process::Command;
 
 use tempfile::NamedTempFile;
 
-const PLUGIN: &str = "dm-upgrade-remind";
+pub const PLUGIN_ID: &str = "@guangl/upgrade-remind";
+const LEGACY_DIR: &str = "dm-upgrade-remind";
 const DATABASE: &[u8] = include_bytes!("../catalogs/versions.duckdb");
 
 fn explicit_home() -> Result<Option<PathBuf>, String> {
@@ -46,6 +47,14 @@ pub fn review_config(explicit: Option<PathBuf>) -> Result<Option<PathBuf>, Strin
     if exists(&local)? {
         return Ok(Some(local));
     }
+    if let Some(dir) = env::var_os("DM_PLUGIN_CONFIG_DIR") {
+        let dir = PathBuf::from(dir);
+        if !dir.is_absolute() {
+            return Err("DM_PLUGIN_CONFIG_DIR 需要绝对路径".into());
+        }
+        let path = dir.join("config.toml");
+        return Ok(exists(&path)?.then_some(path));
+    }
     let root = if let Some(root) = explicit_home()? {
         root
     } else {
@@ -60,12 +69,15 @@ pub fn review_config(explicit: Option<PathBuf>) -> Result<Option<PathBuf>, Strin
             current
         }
     };
+    let scoped = root.join(PLUGIN_ID).join("config.toml");
+    if exists(&scoped)? {
+        return Ok(Some(scoped));
+    }
     let path = root.join(local);
     Ok(exists(&path)?.then_some(path))
 }
 
 fn data_root() -> Result<PathBuf, String> {
-    // Query the manager only when the user explicitly installs the database.
     match Command::new("dm-cli")
         .args(["config", "--path", "data"])
         .output()
@@ -129,8 +141,25 @@ fn publish(path: &Path) -> io::Result<()> {
     }
 }
 
+pub fn plugin_data_dir() -> Result<PathBuf, String> {
+    if let Some(dir) = env::var_os("DM_PLUGIN_DATA_DIR") {
+        let dir = PathBuf::from(dir);
+        if !dir.is_absolute() {
+            return Err("DM_PLUGIN_DATA_DIR 需要绝对路径".into());
+        }
+        return Ok(dir);
+    }
+    let root = data_root()?;
+    let scoped = root.join(PLUGIN_ID);
+    let legacy = root.join(LEGACY_DIR);
+    if !exists(&scoped)? && exists(&legacy)? {
+        return Ok(legacy);
+    }
+    Ok(scoped)
+}
+
 pub fn install_data() -> Result<PathBuf, String> {
-    let path = data_root()?.join(PLUGIN).join("versions.duckdb");
+    let path = plugin_data_dir()?.join("versions.duckdb");
     publish(&path).map_err(|err| format!("安装 {} 失败：{err}", path.display()))?;
     Ok(path)
 }

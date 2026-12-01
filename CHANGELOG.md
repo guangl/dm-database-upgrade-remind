@@ -4,6 +4,20 @@
 
 ## 未发布
 
+- 插件正式标识统一为 `@guangl/upgrade-remind`，管理器需支持带作者命名空间的插件 ID。
+
+- 支持通过 `dm @guangl/upgrade-remind` 使用宿主 Bash/Zsh 补全，可查询插件数据目录中的已知构建。
+
+- Shell 支持范围为 Bash 和 Zsh，CI 用真实 Tab 键检查短命令、完整构建号与带空格的文件路径。
+
+- `import BUILD` 可从 stdin 读取，`compare` 支持配置、实例输入、日志选项及 `-c/-i/-o`，补全支持短子命令。
+
+- 增加可执行命令 `upgrade-remind` 和 `import`、`add`、`list`、`compare` 子命令。
+
+- 新增 `--import-defaults BUILD CSV`，可以按完整构建号保存默认参数并用于离线升级评审。
+
+- 新增 `--record-version` 和 `--list-known-versions`，可离线登记手动获知的达梦构建、比较版本顺序并去重。
+
 - 增加 Linux ARM64（静态链接 musl）预编译包，随其他平台一起提供 SHA-256 校验。
 - 评审支持从管道读取实例 CSV、用 `--output -` 将报告送往下游。Unix 下游关闭时返回 `141`，缺少必填版本号时返回 `2`。
 - 新增 `--completions bash|zsh`，可补全命令选项、内置达梦构建号、日志级别和文件路径。
