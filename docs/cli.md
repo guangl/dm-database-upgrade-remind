@@ -2,6 +2,17 @@
 
 `dm-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时只需两个完整版本号，要核对源实例的现状时再提供一份 CSV。
 
+## 日常命令
+
+```sh
+upgrade-remind add "$build"
+upgrade-remind import "$build" defaults.csv
+upgrade-remind list
+upgrade-remind compare "$low" "$build" -o review.md
+```
+
+导入 CSV 时会同时登记构建号。`upgrade-remind help import` 可查看该命令的参数。
+
 ## 从两个版本开始
 
 以下命令从项目根目录运行。在同一终端内执行各示例以复用变量。版本号含有空格和括号，传参时要保留引号。

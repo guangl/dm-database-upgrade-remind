@@ -1,0 +1,345 @@
+mod catalog;
+mod config;
+mod defaults;
+mod input;
+mod logging;
+mod manager;
+mod output;
+mod releases;
+mod report;
+
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use std::fs::File;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Shell {
+    Bash,
+    Zsh,
+}
+
+#[derive(Debug)]
+enum Failure {
+    Usage(String),
+    Runtime(String),
+    BrokenPipe,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Runtime(message)
+    }
+}
+
+impl Failure {
+    fn stdout(err: io::Error) -> Self {
+        if cfg!(unix) && err.kind() == io::ErrorKind::BrokenPipe {
+            Self::BrokenPipe
+        } else {
+            Self::Runtime(format!("输出失败：{err}"))
+        }
+    }
+
+    fn exit(self) -> ExitCode {
+        let (code, message) = match self {
+            Self::Usage(message) => (2, message),
+            Self::Runtime(message) => (1, message),
+            Self::BrokenPipe => return ExitCode::from(141),
+        };
+        let _ = writeln!(io::stderr().lock(), "{message}");
+        ExitCode::from(code)
+    }
+}
+
+#[derive(Subcommand)]
+enum Action {
+    /// 将默认参数 CSV 导入指定构建（- 表示标准输入）
+    Import { build: String, csv: PathBuf },
+    /// 登记完整构建号
+    Add { build: String },
+    /// 列出所有已知构建
+    List,
+    /// 对比两个构建并输出 Markdown 评审
+    Compare {
+        low: String,
+        high: String,
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+}
+
+#[derive(Parser)]
+#[command(
+    version,
+    args_conflicts_with_subcommands = true,
+    about = "离线比对达梦版本默认值，可导入实例 CSV，输出 Markdown 升级评审报告"
+)]
+struct Args {
+    #[command(subcommand)]
+    action: Option<Action>,
+    /// 输出 dm-cli 插件管理器需要的 TOML 元数据
+    #[arg(long, exclusive = true)]
+    dameng_plugin_info: bool,
+    /// 列出内置清单的完整版本号，每行一个
+    #[arg(long, exclusive = true)]
+    list_versions: bool,
+    /// 手动登记达梦完整构建号，与同版别的已知构建比较并去重
+    #[arg(long, exclusive = true, value_name = "BUILD")]
+    record_version: Option<String>,
+    /// 导入一个构建的默认参数 CSV（- 表示标准输入）
+    #[arg(long, exclusive = true, num_args = 2, value_names = ["BUILD", "CSV"])]
+    import_defaults: Option<Vec<String>>,
+    /// 列出内置和手动登记的已知构建
+    #[arg(long, exclusive = true)]
+    list_known_versions: bool,
+    /// 将内置 DuckDB 参数库安装到 dm-cli 数据目录，并显示安装路径
+    #[arg(long, exclusive = true)]
+    install_data: bool,
+    /// 输出 Bash 或 Zsh 补全脚本
+    #[arg(long, value_enum, exclusive = true)]
+    completions: Option<Shell>,
+    /// 指定 TOML 配置，默认依次查找当前目录、dm-cli 配置目录
+    #[arg(long)]
+    config: Option<PathBuf>,
+    #[command(flatten)]
+    settings: config::Settings,
+}
+
+fn read_instance(path: &Path) -> Result<input::Instance, String> {
+    if config::is_stream(path) {
+        return input::instance(io::stdin().lock())
+            .map_err(|err| format!("读取标准输入失败：{err}"));
+    }
+    let file = File::open(path).map_err(|err| format!("无法打开 {}：{err}", path.display()))?;
+    input::instance(file).map_err(|err| format!("读取 {} 失败：{err}", path.display()))
+}
+
+#[cfg(unix)]
+fn stdin_is_pipe() -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    same_file::Handle::stdin()
+        .and_then(|handle| handle.as_file().metadata())
+        .is_ok_and(|meta| meta.file_type().is_fifo() || meta.file_type().is_socket())
+}
+
+#[cfg(not(unix))]
+fn stdin_is_pipe() -> bool {
+    false
+}
+
+fn compare(
+    low_number: &str,
+    high_number: &str,
+    instance_path: Option<&Path>,
+    logger: &mut logging::Logger,
+) -> Result<String, String> {
+    if low_number == high_number {
+        return Err("低版本和高版本的版本号相同".into());
+    }
+    let missing = |n: &str| format!("未收录版本 {n}。可用 --import-defaults 导入默认参数");
+    let high = defaults::find(high_number)?.ok_or_else(|| missing(high_number))?;
+    let low = defaults::find(low_number)?;
+    if low.is_none() && instance_path.is_none() {
+        return Err(missing(low_number));
+    }
+    if releases::parse(low_number).ok() == releases::parse(high_number).ok() {
+        return Err("低版本和高版本的版本号相同".into());
+    }
+    let high_entries = high.entries();
+    let low_entries = low.as_ref().map(defaults::Snapshot::entries);
+    let instance = instance_path
+        .map(|path| {
+            read_instance(path).map(|data| {
+                let source = if config::is_stream(path) {
+                    "标准输入".into()
+                } else {
+                    path.to_string_lossy()
+                };
+                (source, data)
+            })
+        })
+        .transpose()?;
+    logger.debug(&format!(
+        "已载入默认清单：低版本 {}，高版本 {} 项；实例 CSV {} 条记录",
+        low_entries
+            .as_ref()
+            .map_or_else(|| "未收录".into(), |entry| format!("{} 项", entry.len())),
+        high_entries.len(),
+        instance.as_ref().map_or(0, |(_, data)| data.rows.len())
+    ))?;
+    let low_source = low.as_ref().map(defaults::Snapshot::source);
+    Ok(report::render(
+        low_entries
+            .as_deref()
+            .zip(low_source.as_deref())
+            .map(|(defaults, source)| report::Version {
+                number: low_number,
+                source,
+                defaults,
+            }),
+        report::Version {
+            number: high_number,
+            source: &high.source(),
+            defaults: &high_entries,
+        },
+        instance
+            .as_ref()
+            .map(|(source, data)| report::InstanceExport {
+                version: low_number,
+                source,
+                data,
+            }),
+    ))
+}
+
+fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(), Failure> {
+    let low = settings
+        .low_version
+        .as_deref()
+        .ok_or_else(|| Failure::Usage("缺少 --low-version 或配置项 low_version".into()))?;
+    let high = settings
+        .high_version
+        .as_deref()
+        .ok_or_else(|| Failure::Usage("缺少 --high-version 或配置项 high_version".into()))?;
+    let started = Instant::now();
+    logger.info(&format!("开始升级评审 {low} → {high}"))?;
+    let report = compare(low, high, settings.instance.as_deref(), logger)?;
+    output::write_report(settings.output.as_deref(), &report)?;
+    let destination = settings
+        .output
+        .as_deref()
+        .map_or_else(|| "标准输出".into(), |path| path.display().to_string());
+    logger
+        .info(&format!(
+            "报告已写入{destination}，耗时 {} ms",
+            started.elapsed().as_millis()
+        ))
+        .map_err(Failure::from)
+}
+
+fn run(mut args: Args) -> Result<(), Failure> {
+    if let Some(shell) = args.completions {
+        let script = match shell {
+            Shell::Bash => include_str!("../completions/dm-upgrade-remind.bash"),
+            Shell::Zsh => include_str!("../completions/_dm-upgrade-remind"),
+        };
+        return output::write_report(None, script);
+    }
+    if args.dameng_plugin_info {
+        let metadata = toml::toml! {
+            api_version = 1
+            id = "dm-upgrade-remind"
+            name = "达梦数据库升级参数评审"
+            description = (env!("CARGO_PKG_DESCRIPTION"))
+            version = (env!("CARGO_PKG_VERSION"))
+        };
+        return output::write_report(None, &metadata.to_string());
+    }
+    if args.list_versions {
+        let mut list = String::new();
+        for entry in catalog::CATALOGS {
+            list.push_str(entry.number);
+            list.push('\n');
+        }
+        return output::write_report(None, &list);
+    }
+
+    let action = if let Some(values) = args.import_defaults {
+        let mut values = values.into_iter();
+        Some(Action::Import {
+            build: values.next().expect("clap requires BUILD and CSV"),
+            csv: values.next().expect("clap requires BUILD and CSV").into(),
+        })
+    } else if let Some(build) = args.record_version {
+        Some(Action::Add { build })
+    } else if args.list_known_versions {
+        Some(Action::List)
+    } else {
+        args.action
+    };
+    match action {
+        Some(Action::Import { build, csv }) => {
+            let build = releases::parse(&build).map_err(Failure::Usage)?;
+            let message = if config::is_stream(&csv) {
+                defaults::import(&build, io::stdin().lock())?
+            } else {
+                let file =
+                    File::open(&csv).map_err(|err| format!("无法打开 {}：{err}", csv.display()))?;
+                defaults::import(&build, file)?
+            };
+            return output::write_report(None, &message);
+        }
+        Some(Action::Add { build }) => {
+            let key = releases::parse(&build).map_err(Failure::Usage)?;
+            let message = releases::record(&manager::plugin_data_dir()?, key, build.trim())?;
+            return output::write_report(None, &message);
+        }
+        Some(Action::List) => {
+            let list = releases::list(&manager::plugin_data_dir()?)?;
+            return output::write_report(None, &list);
+        }
+        Some(Action::Compare { low, high, output }) => {
+            args.settings.low_version = Some(low);
+            args.settings.high_version = Some(high);
+            args.settings.output = output;
+        }
+        None => {}
+    }
+
+    if args.install_data {
+        let path = manager::install_data()?;
+        return output::write_report(None, &format!("{}\n", path.display()));
+    }
+    let config_path = manager::review_config(args.config)?;
+    let mut settings = config::resolve(args.settings, config_path.as_deref())?;
+    if settings.instance.is_none() && stdin_is_pipe() {
+        settings.instance = Some(PathBuf::from("-"));
+    }
+    if settings.output.as_deref().is_some_and(config::is_stream) {
+        settings.output = None;
+    }
+    output::check_paths(
+        config_path
+            .as_deref()
+            .or(Some(Path::new(config::DEFAULT_CONFIG))),
+        settings.instance.as_deref(),
+        settings.output.as_deref(),
+        settings.log_file.as_deref(),
+    )?;
+    let mut logger = logging::Logger::open(settings.log_level, settings.log_file.as_deref())?;
+    let result = review(&settings, &mut logger);
+    if let Err(Failure::Runtime(error) | Failure::Usage(error)) = &result
+        && settings.log_file.is_some()
+    {
+        logger
+            .error(error)
+            .map_err(|log_error| format!("{error}（{log_error}）"))?;
+    }
+    result
+}
+
+pub fn cli(binary: &'static str) -> ExitCode {
+    let parsed = Args::command()
+        .name(binary)
+        .bin_name(binary)
+        .try_get_matches()
+        .and_then(|matches| Args::from_arg_matches(&matches));
+    let args = match parsed {
+        Ok(args) => args,
+        Err(message) => {
+            if let Err(err) = message.print()
+                && !message.use_stderr()
+            {
+                return Failure::stdout(err).exit();
+            }
+            return ExitCode::from(message.exit_code() as u8);
+        }
+    };
+    match run(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => error.exit(),
+    }
+}

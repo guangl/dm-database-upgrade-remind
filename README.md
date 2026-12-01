@@ -9,6 +9,18 @@
 - [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、管道用法、Bash/Zsh 补全、退出码和 `dm-cli` 插件管理命令。
 - [GitHub 仓库与发布指南](docs/github.md)包含源码提交流程、CI 检查、标签发布、发行包下载与校验。
 
+## upgrade-remind 短命令
+
+在仓库根目录执行 `cargo install --path . --locked --bin upgrade-remind`。用完整构建号替换下例中的版本变量。
+
+```sh
+upgrade-remind import "$build" defaults.csv
+upgrade-remind list
+upgrade-remind compare "$low" "$build" -o review.md
+```
+
+仅登记版本时使用 `upgrade-remind add "$build"`。该程序可通过 `dm-cli install ./target/release/upgrade-remind` 注册为已有的 `dm-upgrade-remind` 插件。
+
 ## 首次使用
 
 从[最新发行版](https://github.com/guangl/dm-upgrade-remind/releases/latest)下载对应平台的压缩包，按[发行包校验步骤](docs/github.md#下载校验和使用)核对 SHA-256 后解压。在解压目录运行：

@@ -1,4 +1,4 @@
-#compdef dm-upgrade-remind
+#compdef dm-upgrade-remind upgrade-remind
 
 local -a versions
 case "$words[CURRENT-1]" in
@@ -8,7 +8,12 @@ case "$words[CURRENT-1]" in
         return
         ;;
 esac
+if [[ $words[2] == import && CURRENT -eq 4 ]]; then
+    _files
+    return
+fi
 _arguments \
+    '1:操作:(import add list compare)' \
     '--low-version[低版本完整构建号]:版本:' \
     '--high-version[高版本完整构建号]:版本:' \
     '--instance[源实例 CSV]:文件:_files' \

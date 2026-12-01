@@ -881,3 +881,34 @@ fn invalid_default_exports_leave_registered_build_without_a_snapshot() {
         .contains("已导入")
     );
 }
+
+#[test]
+fn short_command_runs_the_full_import_and_review_workflow() {
+    let f = Fixture::new();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_upgrade-remind"))
+            .current_dir(&f.0)
+            .env("DAMENG_CLI_HOME", &f.0)
+            .env("PATH", f.0.join("bin"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let (low, _) = listed_versions(&f);
+    let new = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    f.write(
+        "default values.csv",
+        "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,7\n",
+    );
+    assert!(success(run(&["help", "import"])).contains("upgrade-remind import <BUILD> <CSV>"));
+    assert!(success(run(&["add", new])).contains("新版"));
+    assert!(success(run(&["import", new, "default values.csv"])).contains("1 项"));
+    assert!(success(run(&["list"])).lines().any(|n| n == new));
+    success(run(&["compare", &low, new, "-o", "review.md"]));
+    assert!(
+        fs::read_to_string(f.0.join("review.md"))
+            .unwrap()
+            .contains("| CAST_DIGIT_MODE | 1 | 7 |")
+    );
+    assert_eq!(run(&["--list-versions", "add", new]).status.code(), Some(2));
+}

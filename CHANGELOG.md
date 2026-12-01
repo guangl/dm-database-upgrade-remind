@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 增加可执行命令 `upgrade-remind` 和 `import`、`add`、`list`、`compare` 子命令。
+
 - 新增 `--import-defaults BUILD CSV`，可以按完整构建号保存默认参数并用于离线升级评审。
 
 - 新增 `--record-version` 和 `--list-known-versions`，可离线登记手动获知的达梦构建、比较版本顺序并去重。

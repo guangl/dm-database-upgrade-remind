@@ -27,6 +27,7 @@ jobs:
       - name: Check tag against Cargo package version
         shell: bash
         run: |
+          "./${binary#dm-}" import --help
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "dm-upgrade-remind") | .version')
           if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
@@ -68,7 +69,7 @@ jobs:
           binary=dm-upgrade-remind
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
           mkdir -p "dist/$package/docs" "dist/$package/.github/workflows"
-          cp "target/$TARGET/release/$binary" README.md CHANGELOG.md config.example.toml "dist/$package/"
+          cp "target/$TARGET/release/${binary#dm-}" "target/$TARGET/release/$binary" README.md CHANGELOG.md config.example.toml "dist/$package/"
           cp docs/cli.md docs/github.md "dist/$package/docs/"
           cp .github/workflows/ci.yml .github/workflows/release.yml "dist/$package/.github/workflows/"
           cp -R catalogs "dist/$package/"
@@ -91,6 +92,7 @@ jobs:
             tar -xzf "$package.tar.gz" -C smoke
           fi
           cd "smoke/$package"
+          "./${binary#dm-}" import --help
           version=$("./$binary" --version)
           [[ "$version" == "dm-upgrade-remind ${GITHUB_REF_NAME#v}" ]]
           "./$binary" --config config.example.toml --output review.md
