@@ -3,42 +3,98 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="dm-upgrade-remind 的安装、达梦数据库升级参数比对示例与发行资料。">
-  <title>dm-upgrade-remind · 达梦数据库升级参数评审</title>
-  <style>
-    :root { color-scheme: light dark; font-family: "Source Sans 3", system-ui, sans-serif; }
-    body { max-width: 48rem; margin: auto; padding: 3rem 1.25rem; line-height: 1.75; }
-    header { font-family: ui-monospace, monospace; font-weight: bold; }
-    h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); line-height: 1.2; }
-    h2 { margin-top: 2rem; }
-    a { color: #116351; text-underline-offset: .2em; }
-    pre { padding: 1rem; overflow-x: auto; background: #eff4f2; border-radius: .35rem; }
-    @media (prefers-color-scheme: dark) {
-      a { color: #86d7bd; }
-      pre { background: #23312d; }
-    }
-  </style>
+  <meta name="theme-color" content="#18281f">
+  <meta name="description" content="达梦数据库升级参数评审工具使用手册：对比版本默认值、导入实例 CSV、使用 Unix 管道、读取退出码和启用 Shell 补全。">
+  <title>达梦数据库升级参数评审 · dm-upgrade-remind</title>
+  <link rel="stylesheet" href="assets/docs.css">
 </head>
 <body>
-<header>dm-upgrade-remind</header>
+<a class="skip" href="#manual">跳到使用手册</a>
+<header><div class="frame bar">
+  <a class="brand" href="./"><span class="mark" aria-hidden="true">›_</span>dm-upgrade-remind</a>
+  <nav aria-label="项目链接"><a href="https://github.com/guangl/dm-upgrade-remind/releases">发行版本</a><a href="https://github.com/guangl/dm-upgrade-remind">GitHub ↗</a></nav>
+</div></header>
 <main>
-<h1 id="达梦数据库升级参数评审">达梦数据库升级参数评审</h1>
-<p>升级前，用 <code>dm-upgrade-remind</code> 比较源版本和目标版本的参数默认值。生成的 Markdown 报告列出新增、缺失、默认值变化和待核实的参数，可附上源实例导出的参数值，供 DBA 逐项评审。</p>
-<h2 id="生成第一份报告">生成第一份报告</h2>
-<p>从<a href="https://github.com/guangl/dm-upgrade-remind/releases">发行版本</a>选择对应平台的压缩包并按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#下载校验和使用">下载与校验说明</a>核对 SHA-256。也可按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#获取源码">源码构建步骤</a>生成可执行文件。进入程序所在目录后运行以下命令。</p>
-<pre class="sh"><code>./dm-upgrade-remind --list-versions
-./dm-upgrade-remind \
-  --low-version &#39;V8.1.4.80-Build(2025.07.28-285229)ENT Pack24&#39; \
-  --high-version &#39;V8.1.4.116-Build(2025.09.09-292243)ENT Pack6&#39; \
+  <section class="hero" aria-labelledby="达梦数据库升级参数评审"><div class="frame hero-inner">
+    <div><h1 id="达梦数据库升级参数评审">达梦数据库<br><span>升级参数评审</span></h1>
+      <p>离线比对两个构建的参数默认值，生成 Markdown 评审报告。导入实例 CSV 后，可逐项核对源实例与目标版本的差异。</p>
+      <div class="actions"><a class="primary" href="#生成第一份报告">生成第一份报告 ↓</a><a href="#pipes">查看管道用法 →</a></div>
+    </div>
+    <div class="terminal" aria-label="报告查询示例">
+      <div class="terminal-bar"><span><i></i> dm-upgrade-remind</span><span>review.md</span></div>
+      <div class="screen">
+        <p class="comment"># 8.1.4.80 Pack24 → 8.1.4.116 Pack6</p>
+        <p><b>$</b> ./dm-upgrade-remind &#92;<br>&nbsp;&nbsp;--config config.example.toml &#92;<br>&nbsp;&nbsp;--output review.md</p>
+        <p><b>$</b> grep -F CAST_DIGIT_MODE review.md</p>
+        <p class="result">| CAST_DIGIT_MODE | 1 | 0 |</p>
+      </div>
+    </div>
+  </div></section>
+  <div class="frame manual" id="manual">
+    <nav class="contents" aria-label="使用手册目录"><strong>使用手册</strong>
+      <a href="#生成第一份报告">安装与首次评审</a><a href="#instance">对照实例 CSV</a>
+      <a href="#pipes">管道与重定向</a><a href="#exit-status">退出码</a>
+      <a href="#completion">Bash / Zsh 补全</a><a href="#项目资料">项目资料</a>
+    </nav>
+    <article>
+      <section aria-labelledby="生成第一份报告">
+        <h2 id="生成第一份报告">生成第一份报告</h2>
+        <p>从 <a href="https://github.com/guangl/dm-upgrade-remind/releases">GitHub Releases</a> 下载对应平台的压缩包，按<a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#下载校验和使用">发行包说明</a>核对 SHA-256 后解压。在解压目录运行以下命令。</p>
+        <pre><code>./dm-upgrade-remind --list-versions
+./dm-upgrade-remind --config config.example.toml --output review.md</code></pre>
+        <p>打开 <code>review.md</code> 查看仅高版本有、仅低版本有、默认值变化及待核实的参数。要更换评审对象，从版本列表复制完整构建号，在 TOML 中修改 <code>low_version</code> 和 <code>high_version</code>，或直接传参。</p>
+        <pre><code>./dm-upgrade-remind &#92;
+  --low-version 'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24' &#92;
+  --high-version 'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6' &#92;
   --output review.md</code></pre>
-<p>打开 <code>review.md</code> 查看差异。需要对照源实例时，在生成报告的命令中加上 <code>--instance instance.csv</code>。</p>
-<h2 id="项目资料">项目资料</h2>
-<ul>
-<li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/cli.md">命令参考</a>包含 CSV 格式、配置文件和 dm-cli 插件安装步骤。</li>
-<li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/catalogs/README.md">参数清单与 SQL 示例</a>记录每个构建的数据来源和 DuckDB 查询方法。</li>
-<li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/CHANGELOG.md">更新日志</a>记录功能变化和迁移事项。</li>
-<li><a href="https://github.com/guangl/dm-upgrade-remind">源码仓库</a> · <a href="https://github.com/guangl/dm-upgrade-remind/issues">问题反馈</a></li>
-</ul>
+      </section>
+      <section aria-labelledby="instance"><h2 id="instance">对照实例 CSV</h2>
+        <p>将源实例的 <code>V$DM_INI</code> 导出为 UTF-8 CSV，表头包含 <code>PARA_NAME</code> 或 <code>NAME</code>，再加至少一个值列。下面的示例把实例值 <code>0</code> 加入对照表，版本默认值仍取自内置清单。</p>
+        <pre><code>printf '%s&#92;n' 'NAME,PARA_VALUE' 'CAST_DIGIT_MODE,0' &gt; instance.csv
+./dm-upgrade-remind --config config.example.toml &#92;
+  --instance instance.csv --output instance-review.md</code></pre>
+      </section>
+      <section aria-labelledby="pipes"><h2 id="pipes">管道与重定向</h2>
+        <p><code>--instance -</code> 从标准输入读取 CSV，<code>--output -</code> 把 Markdown 写到标准输出，即使 TOML 已指定报告路径也能覆盖。以下管道和补全示例适用于 <code>--help</code> 中列有 <code>--completions</code> 的构建。</p>
+        <pre><code>printf '%s&#92;n' 'NAME,PARA_VALUE' 'CAST_DIGIT_MODE,0' |
+  ./dm-upgrade-remind --config config.example.toml --instance - --output - |
+  grep -F CAST_DIGIT_MODE</code></pre>
+        <p>Linux 和 macOS 在未指定实例文件时会自动读取接入 stdin 的管道。用普通文件重定向时，显式传入 <code>--instance - &lt; instance.csv</code>。日志默认写到 stderr，也可用 <code>--log-file review.log</code> 追加到文件。</p>
+      </section>
+      <section aria-labelledby="exit-status"><h2 id="exit-status">退出码</h2>
+        <table><thead><tr><th scope="col">退出码</th><th scope="col">脚本中的含义</th></tr></thead><tbody>
+          <tr><th scope="row"><code>0</code></th><td>命令成功。报告中发现参数差异也返回 0。</td></tr>
+          <tr><th scope="row"><code>1</code></th><td>评审、配置或 I/O 失败。可从 stderr 查看具体原因。</td></tr>
+          <tr><th scope="row"><code>2</code></th><td>命令用法有误，例如缺少必填版本号或出现未知选项。</td></tr>
+          <tr><th scope="row"><code>141</code></th><td>Unix 下游提前关闭管道，程序写入 stdout 时安静退出。</td></tr>
+        </tbody></table>
+        <p>在 Bash 或 Zsh 中先运行 <code>set -o pipefail</code>，即可让上游失败反映在整条管道的退出状态中。</p>
+      </section>
+      <section aria-labelledby="completion"><h2 id="completion">Bash / Zsh 补全</h2>
+        <p>以下命令假定 <code>dm-upgrade-remind</code> 已在 <code>PATH</code> 中。输入 <code>dm-upgrade-remind --high-version V</code> 后按 Tab，可补全包含空格和括号的完整构建号，也可补全选项、路径和日志级别。</p>
+        <h3>Bash</h3>
+        <pre><code>dir=~/.local/share/bash-completion/completions
+mkdir -p "$dir"
+dm-upgrade-remind --completions bash &gt; "$dir/dm-upgrade-remind"
+source "$dir/dm-upgrade-remind"</code></pre>
+        <p>若要在新会话自动启用，将 <code>source ~/.local/share/bash-completion/completions/dm-upgrade-remind</code> 加入 <code>~/.bashrc</code>。</p>
+        <h3>Zsh</h3>
+        <pre><code>mkdir -p ~/.zsh/completions
+dm-upgrade-remind --completions zsh &gt; ~/.zsh/completions/_dm-upgrade-remind</code></pre>
+        <p>在 <code>~/.zshrc</code> 中按以下顺序设置，然后新开终端。已有 <code>compinit</code> 时，将 <code>fpath</code> 行放到它前面即可。</p>
+        <pre><code>fpath=(~/.zsh/completions $fpath)
+autoload -Uz compinit
+compinit</code></pre>
+      </section>
+      <section aria-labelledby="项目资料"><h2 id="项目资料">项目资料</h2>
+        <ul><li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/cli.md">完整命令参考</a> · 配置优先级、日志与 dm-cli 插件管理命令</li>
+          <li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/catalogs/README.md">参数清单与 SQL 示例</a> · 构建来源与 DuckDB 查询</li>
+          <li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/CHANGELOG.md">更新日志</a> · 功能变化与迁移事项</li>
+          <li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#获取源码">从源码构建</a> · 编译与校验步骤</li></ul>
+      </section>
+    </article>
+  </div>
 </main>
+<footer><div class="frame bar"><a href="./">dm-upgrade-remind</a><a href="https://github.com/guangl/dm-upgrade-remind/issues">问题反馈 ↗</a></div></footer>
 </body>
 </html>
