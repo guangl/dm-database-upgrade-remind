@@ -151,19 +151,25 @@ jobs:
             "$prefix-aarch64-apple-darwin.tar.gz"
             "$prefix-x86_64-pc-windows-msvc.zip"
           )
-          sha256sum "${archives[@]}" > SHA256SUMS
-          assets=("${archives[@]}" SHA256SUMS)
 
           # A moved tag must not receive binaries built for an earlier commit.
           [[ "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" == "$GITHUB_SHA" ]]
 
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
             if [[ "$draft" == false ]]; then
-              # A completed release is immutable on rerun. Check its own published manifest.
+              # Verify the published archives on rerun; rebuilds can differ byte-for-byte.
+              assets=$(gh release view "$tag" --json assets)
               mkdir published
-              gh release download "$tag" --dir published --pattern "$prefix-*" --pattern SHA256SUMS
+              gh release download "$tag" --dir published --pattern "$prefix-*"
               cd published
-              sha256sum "${archives[@]}" | diff - SHA256SUMS
+              for archive in "${archives[@]}"; do
+                digest=$(jq -er --arg name "$archive" '.assets[] | select(.name == $name) | .digest' <<< "$assets")
+                actual=$(sha256sum "$archive")
+                if [[ "$digest" != "sha256:${actual%% *}" ]]; then
+                  echo "SHA-256 mismatch: $archive" >&2
+                  exit 1
+                fi
+              done
               exit 0
             fi
           else
@@ -174,5 +180,5 @@ jobs:
             gh release create "$tag" "${flags[@]}"
           fi
           # Drafts survive interrupted uploads and are safe to resume.
-          gh release upload "$tag" "${assets[@]}" --clobber
+          gh release upload "$tag" "${archives[@]}" --clobber
           gh release edit "$tag" --draft=false --verify-tag

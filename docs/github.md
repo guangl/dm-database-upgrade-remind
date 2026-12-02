@@ -67,11 +67,10 @@ gh run list --workflow release.yml
 | Linux ARM64（静态链接 musl） | `dm-upgrade-remind-v<VERSION>-aarch64-unknown-linux-musl.tar.gz` |
 | macOS Apple Silicon | `dm-upgrade-remind-v<VERSION>-aarch64-apple-darwin.tar.gz` |
 | Windows x86_64 | `dm-upgrade-remind-v<VERSION>-x86_64-pc-windows-msvc.zip` |
-| 各压缩包的 SHA-256 | `SHA256SUMS` |
 
 ## 下载、校验和使用
 
-示例在新的下载目录中获取 macOS Apple Silicon 发行包。Linux 用户可运行 `uname -m` 查看运行工具的机器架构。输出 `x86_64` 时将 `target` 改为 `x86_64-unknown-linux-gnu`，输出 `aarch64` 时改为 `aarch64-unknown-linux-musl`。v0.1.1 及更早版本的 Linux 发行包仅提供 x86_64。
+以下示例使用 GitHub CLI 和 jq，在新的下载目录中获取 macOS Apple Silicon 发行包，并与 GitHub 记录的 SHA-256 核对。Linux 用户可运行 `uname -m` 查看运行工具的机器架构。输出 `x86_64` 时将 `target` 改为 `x86_64-unknown-linux-gnu`，输出 `aarch64` 时改为 `aarch64-unknown-linux-musl`。v0.1.1 及更早版本的 Linux 发行包仅提供 x86_64。
 
 ```sh
 repo='guangl/dm-upgrade-remind'
@@ -79,11 +78,16 @@ tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
 target=aarch64-apple-darwin
 base="dm-upgrade-remind-${tag}-${target}"
 archive="${base}.tar.gz"
-gh release download "$tag" --repo "$repo" --pattern "$archive" --pattern SHA256SUMS
-awk -v file="$archive" '$2 == file {print; found=1} END {if (!found) exit 1}' SHA256SUMS > selected.sha256 &&
-  shasum -a 256 -c selected.sha256 &&
-  tar -xzf "$archive"
-"./${base}/dm-upgrade-remind" --list-versions
+gh release download "$tag" --repo "$repo" --pattern "$archive" &&
+  digest=$(gh release view "$tag" --repo "$repo" --json assets |
+    jq -er --arg name "$archive" '.assets[] | select(.name == $name) | .digest') &&
+  actual=$(shasum -a 256 "$archive") &&
+  if [ "$digest" = "sha256:${actual%% *}" ]; then
+    tar -xzf "$archive" && "./${base}/dm-upgrade-remind" --list-versions
+  else
+    echo "SHA-256 校验失败：$archive" >&2
+    false
+  fi
 ```
 
-Windows 用户下载对应 ZIP 和 `SHA256SUMS`，用 PowerShell 的 `Get-FileHash -Algorithm SHA256 <文件路径>` 核对清单中对应行，再用 `Expand-Archive` 解压，运行包内的 `dm-upgrade-remind.exe --list-versions`。源码安装、固定提交安装和插件升级见[命令与参数参考](cli.md)。
+Windows 用户下载对应的 ZIP，用 PowerShell 运行 `Get-FileHash -Algorithm SHA256 <文件路径>`，将结果与 Release 页面该 ZIP 的 `sha256:` 后的值核对（忽略大小写）。匹配后用 `Expand-Archive` 解压，运行包内的 `dm-upgrade-remind.exe --list-versions`。源码安装、固定提交安装和插件升级见[命令与参数参考](cli.md)。
