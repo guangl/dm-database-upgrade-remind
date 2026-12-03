@@ -18,9 +18,8 @@ spec = importlib.util.spec_from_file_location("collect_defaults", SCRIPT)
 collector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(collector)
 # An actual V$INSTANCE result from a DM 8.1.3.140 Pack5 server.
-SERVER = ("DM Database Server x64 V8", "1-3-140-2024.05.27-229704-20093-ENT",
-          "--03134284172-20240527-229704-20093 Pack5")
-BUILD = "V8.1.3.140-Build(2024.05.27-229704)ENT"
+SERVER = ("DM Database Server x64 V8", "1-3-140-2024.05.27-229704-20093-ENT")
+BUILD = "8.1.3.140"
 
 
 class CollectorTests(unittest.TestCase):
@@ -42,22 +41,14 @@ class CollectorTests(unittest.TestCase):
                 self.assertIn(message, fallback)
                 self.assertIn("无法保存错误日志", fallback)
 
-    def test_server_identity_and_verified_fallback(self):
-        self.assertEqual(collector.server_build(*SERVER), BUILD + " Pack5")
-        fields = (*SERVER[:2], SERVER[2].split()[0])
-        with self.assertRaisesRegex(ValueError, "dminit"):
-            collector.server_build(*fields)
-        for suffix in ("", " Pack0", " Pack5"):
-            with patch.object(subprocess, "run", return_value=Mock(stdout=f"dminit {BUILD}{suffix}\n".encode())) as banner:
-                self.assertEqual(collector.server_build(*fields, dminit="/dm/bin/dminit"), BUILD + suffix)
-                self.assertEqual(banner.call_args.args[0], ["/dm/bin/dminit", "HELP"])
-        for banner in (f"{BUILD} Pack6", BUILD.replace("ENT", "STD"), f"{BUILD} Pack5-extra"):
-            with patch.object(subprocess, "run", return_value=Mock(stdout=banner.encode())):
-                with self.assertRaisesRegex(ValueError, "横幅"):
-                    collector.server_build(*SERVER, dminit="dminit")
-        for identity in (SERVER[2].replace("20093", "20055"), "unknown"):
+    def test_baseline_uses_only_four_version_components(self):
+        for build in (SERVER[1], "1-3-140", "01-03-0140-another-build"):
+            self.assertEqual(collector.server_build(SERVER[0], build), BUILD)
+        for server, build in ((None, SERVER[1]), ("unknown", SERVER[1]),
+                              (SERVER[0], None), (SERVER[0], "1-3-140x"),
+                              (SERVER[0], "1-3-4294967296")):
             with self.assertRaises(ValueError):
-                collector.server_build(*SERVER[:2], identity)
+                collector.server_build(server, build)
 
     @unittest.skipUnless(TOOL, "requires CLI path")
     def test_cli_round_trip(self):
@@ -70,12 +61,12 @@ class CollectorTests(unittest.TestCase):
             driver = Mock(PG_UTF8=1)
             driver.connect.return_value.cursor.return_value = cursor
             with patch.dict(sys.modules, dmPython=driver), patch.object(sys, "argv", [
-                    str(SCRIPT), "--user", "reader", "--host", "db", "--port", "5400", "-o", str(target)
+                    str(SCRIPT), "--user", "reader", "--host", "db", "--port", "5400", "--dminit", "/unused/path", "-o", str(target)
             ]), patch.object(collector.getpass, "getpass", return_value="fixture"), patch("sys.stdout", new_callable=io.StringIO):
                 collector.main()
             driver.connect.assert_called_once_with(user="reader", server="db", port=5400, local_code=1, password="fixture")
             self.assertEqual([call.args[0] for call in cursor.execute.call_args_list], [
-                "SELECT SVR_VERSION, BUILD_VERSION, ID_CODE FROM V$INSTANCE",
+                "SELECT SVR_VERSION, BUILD_VERSION FROM V$INSTANCE",
                 "SELECT COUNT(*), COUNT(DISTINCT PARA_NAME), COUNT(*) - COUNT(DEFAULT_VALUE) FROM V$DM_INI",
                 "SELECT PARA_NAME, DEFAULT_VALUE FROM V$DM_INI ORDER BY PARA_NAME",
             ])
@@ -107,7 +98,7 @@ class CollectorTests(unittest.TestCase):
             cursor.fetchone.return_value = (2, 2)
             collector.collect(cursor, target, instance=True)
             self.assertEqual([call.args[0] for call in cursor.execute.call_args_list], [
-                "SELECT SVR_VERSION, BUILD_VERSION, ID_CODE FROM V$INSTANCE",
+                "SELECT SVR_VERSION, BUILD_VERSION FROM V$INSTANCE",
                 "SELECT COUNT(*), COUNT(DISTINCT PARA_NAME) FROM V$DM_INI",
                 "SELECT PARA_NAME, PARA_VALUE, FILE_VALUE FROM V$DM_INI ORDER BY PARA_NAME",
             ])
@@ -116,7 +107,8 @@ class CollectorTests(unittest.TestCase):
             report = subprocess.run([TOOL, "compare", "--from", "-", "--to", "8.1.4.116"],
                                     cwd=folder, env=env, input=original, capture_output=True, check=True)
             text = report.stdout.decode()
-            self.assertIn(BUILD + " Pack5", text)
+            self.assertIn(BUILD, text)
+            self.assertEqual(original.decode().splitlines()[1], BUILD)
             self.assertIn("源构建缺少默认参数清单", text)
             self.assertIn("运行值、文件值均与目标默认值一致", text)
             self.assertIn("缺少文件值，目标清单无此项", text)

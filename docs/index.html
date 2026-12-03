@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#18281f">
-  <meta name="description" content="选择两个达梦数据库构建，逐项对照默认值、参数含义和来源，分享本次升级的配置差异。">
+  <meta name="description" content="选择两个达梦数据库基线版本，逐项对照默认值、参数含义和来源，分享本次升级的配置差异。">
   <title>达梦数据库升级参数评审 · dm-database-upgrade-remind</title>
   <link rel="stylesheet" href="assets/docs.css">
   <script defer src="assets/catalog.js"></script>
@@ -20,10 +20,10 @@
   <section class="compare" aria-labelledby="达梦数据库升级参数评审">
     <div class="compare-head"><div class="frame">
       <h1 id="达梦数据库升级参数评审">达梦升级参数对比</h1>
-      <p>选择两个构建，对照参数默认值与取值含义。</p>
+      <p>选择两个基线版本，对照参数默认值与取值含义。</p>
       <div class="builds">
-        <label>源构建<select id="from"></select><small id="from-platform"></small></label>
-        <label>目标构建<select id="to"></select><small id="to-platform"></small></label>
+        <label>源版本<select id="from"></select><small id="from-platform"></small></label>
+        <label>目标版本<select id="to"></select><small id="to-platform"></small></label>
       </div>
     </div></div>
     <div class="frame results">
@@ -51,7 +51,7 @@
         <h2 id="生成第一份报告">生成第一份报告</h2>
         <p>在仓库根目录运行 <code>cargo build --release --locked</code>，然后在终端查看本次升级要验证的参数。</p>
         <pre><code>./target/release/dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116</code></pre>
-        <p>这两个构建有 2 项默认值变化。比如 <code>CAST_DIGIT_MODE</code> 从 1 变为 0，可用整型列与小数常量的比较查询核对结果。加上 <code>-o review.html</code> 保存可搜索的离线报告；加上 <code>-o review.md</code> 保存 Markdown。</p>
+        <p>这两个基线版本有 2 项默认值变化。比如 <code>CAST_DIGIT_MODE</code> 从 1 变为 0，可用整型列与小数常量的比较查询核对结果。加上 <code>-o review.html</code> 保存可搜索的离线报告；加上 <code>-o review.md</code> 保存 Markdown。</p>
         <p>下方示例使用当前源码构建的 <code>dm-database-upgrade-remind</code>，并假定它已在 PATH 中。使用<a href="https://github.com/guangl/dm-database-upgrade-remind/releases">发行包</a>时，可运行 <code>dm-database-upgrade-remind compare --help</code> 确认该版本支持的选项。</p>
       </section>
       <section aria-labelledby="collect"><h2 id="collect">采集未收录的构建</h2>
@@ -66,6 +66,8 @@ dm-database-upgrade-remind compare --from prod.dmbundle --to 8.1.4.116 -o review
         <p>在报告首页查看升级待办，在 plan.toml 中填写期望运行值。升级后采集同一实例，再核对构建和各项结果。</p>
         <pre><code>python3 scripts/collect_defaults.py --instance --host db --user reader -o after.dmbundle
 dm-database-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md</code></pre>
+        <p>要核对清单之外的变化，可直接比较升级前后的实例包。例如运行值保持不变时，报告也会列出文件值的变化。</p>
+        <pre><code>dm-database-upgrade-remind diff --before prod.dmbundle --after after.dmbundle -o drift.md</code></pre>
         <p>报告优先列出运行值与文件值不同、运行值偏离目标默认值、缺少资料的参数。两项实例值均与目标默认值一致时，记录收在「与目标一致」里。例如实例的 <code>CAST_DIGIT_MODE</code> 运行值和文件值都是 0，仍能在版本差异表中看到默认值从 1 变为 0。</p>
         <p>已有 <code>V$DM_INI</code> 导出 CSV 时，可跳过采集，直接传入源版本和文件。</p>
         <pre><code>dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116 -i instance.csv -o review.html</code></pre>
@@ -79,15 +81,16 @@ dm-database-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o
       </section>
       <section aria-labelledby="exit-status"><h2 id="exit-status">退出码</h2>
         <table><thead><tr><th scope="col">退出码</th><th scope="col">脚本中的含义</th></tr></thead><tbody>
-          <tr><th scope="row"><code>0</code></th><td>命令成功。报告中发现参数差异也返回 0。</td></tr>
+          <tr><th scope="row"><code>0</code></th><td>命令成功。常规对比在生成报告后返回 0。</td></tr>
           <tr><th scope="row"><code>1</code></th><td>评审、配置或 I/O 失败。可从 stderr 查看具体原因。</td></tr>
           <tr><th scope="row"><code>2</code></th><td>命令用法有误，例如缺少必填版本号或出现未知选项。</td></tr>
+          <tr><th scope="row"><code>3</code></th><td><code>diff --exit-code</code> 检测到实例参数差异，或 <code>verify</code> 有待处理的验收项。详见本次报告。</td></tr>
           <tr><th scope="row"><code>141</code></th><td>Unix 下游提前关闭管道，程序写入 stdout 时安静退出。</td></tr>
         </tbody></table>
         <p>在 Bash 或 Zsh 中先运行 <code>set -o pipefail</code>，即可让上游失败反映在整条管道的退出状态中。</p>
       </section>
       <section aria-labelledby="completion"><h2 id="completion">Bash / Zsh 补全</h2>
-        <p>以下命令假定 <code>dm-database-upgrade-remind</code> 已在 <code>PATH</code> 中。输入 <code>dm-database-upgrade-remind --high-version V</code> 后按 Tab，可补全包含空格和括号的完整构建号，也可补全选项、路径和日志级别。</p>
+        <p>以下命令假定 <code>dm-database-upgrade-remind</code> 已在 <code>PATH</code> 中。输入 <code>dm-database-upgrade-remind --high-version 8.</code> 后按 Tab，可补全四段基线版本号，也可补全选项、路径和日志级别。</p>
         <h3>Bash</h3>
         <pre><code>dir=~/.local/share/bash-completion/completions
 mkdir -p "$dir"

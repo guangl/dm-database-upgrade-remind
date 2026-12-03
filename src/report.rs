@@ -1,6 +1,7 @@
 pub(crate) mod comparison;
 pub(crate) mod instance;
 mod markdown;
+pub(crate) mod snapshots;
 #[cfg(test)]
 mod tests;
 
@@ -71,7 +72,7 @@ fn write_sources(out: &mut impl Writer, sources: &[[&str; 3]]) {
         out,
         Group::Sources,
         "版本与来源",
-        ["数据", "完整版本号", "来源"],
+        ["数据", "基线版本号", "来源"],
         sources.iter().copied(),
     );
 }

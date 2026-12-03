@@ -6,7 +6,7 @@ body:
     id: build
     attributes:
       label: 达梦版本和平台
-      description: 请提供 V$VERSION 中的完整版本号、Pack、架构及版本类型。
+      description: 请提供达梦基线版本号、架构及版本类型。
     validations:
       required: true
   - type: textarea

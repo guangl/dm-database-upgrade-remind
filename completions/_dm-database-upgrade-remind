@@ -6,11 +6,11 @@ _dm_upgrade_complete() {
         {-c,--config}'[TOML 配置]:文件:_files'
         {-i,--instance}'[源实例 CSV]:文件:_files'
         {-o,--output}'[Markdown 报告]:文件:_files'
-        '--low-version[低版本完整构建号]:版本:_dm_upgrade_versions'
+        '--low-version[低版本基线版本号]:版本:_dm_upgrade_versions'
         '--checklist[验收清单]:文件:_files'
         '--from[源实例采集包]:文件:_files'
         '--to[目标版本]:版本:_dm_upgrade_versions'
-        '--high-version[高版本完整构建号]:版本:_dm_upgrade_versions'
+        '--high-version[高版本基线版本号]:版本:_dm_upgrade_versions'
         '--log-file[日志文件]:文件:_files'
         '--log-level[最低日志级别]:级别:(error info debug)'
     )
@@ -30,7 +30,11 @@ _dm_upgrade_complete() {
                 _arguments '--details[显示清单详情]' {-h,--help}'[显示帮助]'
                 return ;;
             help)
-                compadd -- import add list compare verify
+                compadd -- import add list compare diff verify
+                return ;;
+            diff)
+                shift words; (( CURRENT-- ))
+                _arguments '--before[前次实例采集包]:文件:_files' '--after[后次实例采集包]:文件:_files' '--exit-code[有差异时返回 3]' {-o,--output}'[Markdown 报告]:文件:_files' {-h,--help}'[显示帮助]'
                 return ;;
             verify)
                 shift words; (( CURRENT-- ))
@@ -47,12 +51,12 @@ _dm_upgrade_complete() {
         esac
     fi
     _arguments \
-        '1:操作:(import add list compare verify help)' \
+        '1:操作:(import add list compare diff verify help)' \
         "${review_options[@]}" \
         '--list-versions[列出内置版本]' \
-        '--import-defaults[导入默认参数清单]:完整构建号:_dm_upgrade_versions:CSV:_files' \
-        '--record-version[手动登记完整构建号]:完整构建号:_dm_upgrade_versions' \
-        '--list-known-versions[列出所有已知构建]' \
+        '--import-defaults[导入默认参数清单]:基线版本号:_dm_upgrade_versions:CSV:_files' \
+        '--record-version[手动登记基线版本号]:基线版本号:_dm_upgrade_versions' \
+        '--list-known-versions[列出所有已知基线版本]' \
         '--install-data[安装参数库]' \
         '--dameng-plugin-info[输出插件元数据]' \
         '--completions[输出补全脚本]:shell:(bash zsh)' \

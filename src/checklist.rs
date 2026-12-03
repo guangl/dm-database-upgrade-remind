@@ -184,8 +184,8 @@ impl Checklist {
 
 fn business_check(source: &str, target: &str, name: &str) -> Option<&'static str> {
     // These checks come from the two bundled distribution notes.
-    use crate::catalog::{PACK6, PACK24};
-    if !matches!((source, target), (PACK24, PACK6) | (PACK6, PACK24)) {
+    use crate::catalog::{BASE_80, BASE_116};
+    if !matches!((source, target), (BASE_80, BASE_116) | (BASE_116, BASE_80)) {
         return None;
     }
     match name {

@@ -17,7 +17,22 @@ enum Shell {
 
 #[derive(Subcommand)]
 enum Action {
-    /// 从采集文件导入，或为指定构建导入默认参数 CSV（- 表示标准输入）
+    /// 对照两次实例采集的实际运行值和文件值，列出变化及仅单侧出现的参数
+    Diff {
+        /// 前次实例采集包，可用 - 读取标准输入
+        #[arg(long, value_name = "BUNDLE")]
+        before: PathBuf,
+        /// 后次实例采集包，可用 - 读取标准输入
+        #[arg(long, value_name = "BUNDLE")]
+        after: PathBuf,
+        /// 保存 Markdown 差异报告，默认写入标准输出
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// 生成报告后，有参数差异时返回 3，无差异时返回 0
+        #[arg(long)]
+        exit_code: bool,
+    },
+    /// 从采集文件导入，或为指定基线版本导入默认参数 CSV（- 表示标准输入）
     Import {
         #[arg(required_unless_present = "bundle", add = ArgValueCompleter::new(completion::builds))]
         build: Option<String>,
@@ -42,12 +57,12 @@ enum Action {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// 登记完整构建号
+    /// 登记基线版本号
     Add {
         #[arg(add = ArgValueCompleter::new(completion::builds))]
         build: String,
     },
-    /// 列出所有已知构建
+    /// 列出所有已知基线版本
     List {
         /// 显示清单状态、参数数、平台和完整性（交互终端默认显示）
         #[arg(long)]
@@ -76,16 +91,16 @@ struct Args {
     /// 输出 dm-cli 插件管理器需要的 TOML 元数据
     #[arg(long, exclusive = true)]
     dameng_plugin_info: bool,
-    /// 列出内置清单的完整版本号，每行一个
+    /// 列出内置清单的基线版本号，每行一个
     #[arg(long, exclusive = true)]
     list_versions: bool,
-    /// 手动登记达梦完整构建号，与同版别的已知构建比较并去重
+    /// 登记达梦基线版本号，按四段数字比较并去重
     #[arg(long, exclusive = true, value_name = "BUILD", add = ArgValueCompleter::new(completion::builds))]
     record_version: Option<String>,
-    /// 导入一个构建的默认参数 CSV（- 表示标准输入）
+    /// 导入一个基线版本的默认参数 CSV（- 表示标准输入）
     #[arg(long, exclusive = true, num_args = 2, value_names = ["BUILD", "CSV"])]
     import_defaults: Option<Vec<String>>,
-    /// 列出内置和手动登记的已知构建
+    /// 列出内置和手动登记的已知基线版本
     #[arg(long, exclusive = true)]
     list_known_versions: bool,
     /// 将内置 DuckDB 参数库安装到 dm-cli 数据目录，并显示安装路径
@@ -138,6 +153,12 @@ impl Args {
         }
 
         let options = match self.action {
+            Some(Action::Diff {
+                before,
+                after,
+                output,
+                exit_code,
+            }) => return commands::diff(&before, &after, output.as_deref(), exit_code),
             Some(Action::Import {
                 build,
                 csv,

@@ -6,7 +6,8 @@ use std::process::ExitCode;
 pub(crate) enum Failure {
     Usage(String),
     Runtime(String),
-    Incomplete,
+    /// The report was written and contains findings requested as an exit status.
+    Findings,
     BrokenPipe,
 }
 
@@ -29,7 +30,7 @@ impl Failure {
         let (code, mut message) = match self {
             Self::Usage(message) => (2, message),
             Self::Runtime(message) => (1, message),
-            Self::Incomplete => return ExitCode::from(3),
+            Self::Findings => return ExitCode::from(3),
             Self::BrokenPipe => return ExitCode::from(141),
         };
         let mut stderr = io::stderr().lock();

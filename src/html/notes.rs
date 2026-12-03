@@ -3,7 +3,7 @@ use crate::input::Instance;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::catalog::{PACK6, PACK24};
+use crate::catalog::{BASE_80, BASE_116};
 const NOTES: &str = include_str!("../../catalogs/parameter-notes.tsv");
 const STORAGE: &str = "https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html";
 const INIT: &str = "https://eco.dameng.com/document/dm/zh-cn/pm/dminit-parameters.html";
@@ -20,8 +20,8 @@ pub(super) struct Notes<'a>(BTreeMap<&'a str, Vec<Note<'a>>>);
 impl<'a> Notes<'a> {
     pub(super) fn new(low: &str, high: &str, instance: Option<&'a Instance>) -> Self {
         let versions = [low, high];
-        let pack24 = versions.contains(&PACK24);
-        let pack6 = versions.contains(&PACK6);
+        let has_80 = versions.contains(&BASE_80);
+        let has_116 = versions.contains(&BASE_116);
         let mut notes = Self::default();
         for line in NOTES.lines().skip(1) {
             let mut fields = line.splitn(3, '\t');
@@ -29,9 +29,11 @@ impl<'a> Notes<'a> {
             let reference = fields.next().expect("missing parameter note reference");
             let text = fields.next().expect("missing parameter description");
             let (source, url) = match reference {
-                "both" if pack24 && pack6 => ("8.1.4.80 Pack24、8.1.4.116 Pack6 发行包注释", None),
-                "both" | "pack24" if pack24 => ("8.1.4.80 Pack24 发行包注释", None),
-                "both" | "pack6" if pack6 => ("8.1.4.116 Pack6 发行包注释", None),
+                "both" if has_80 && has_116 => {
+                    ("8.1.4.80 Pack24、8.1.4.116 Pack6 发行包注释", None)
+                }
+                "both" | "pack24" if has_80 => ("8.1.4.80 Pack24 发行包注释", None),
+                "both" | "pack6" if has_116 => ("8.1.4.116 Pack6 发行包注释", None),
                 "storage" => ("达梦手册 · DM 物理存储结构", Some(STORAGE)),
                 "init" => ("达梦手册 · 初始化参数", Some(INIT)),
                 _ => continue,
@@ -96,7 +98,7 @@ mod tests {
             "NAME, description \nUSER_PARAM,<instance & note>\nEMPTY, \n".as_bytes(),
         )
         .unwrap();
-        let notes = Notes::new("custom source", PACK6, Some(&data));
+        let notes = Notes::new("custom source", BASE_116, Some(&data));
         let mut cell = String::new();
         notes.write_cell(&mut cell, "CHAR_CHECK_INTEGRATED");
         assert!(cell.contains("1 执行检查") && !cell.contains("默认策略"));
@@ -110,7 +112,7 @@ mod tests {
 
     #[test]
     fn notes_cover_the_builtin_review_in_both_directions() {
-        for (low, high) in [(PACK24, PACK6), (PACK6, PACK24)] {
+        for (low, high) in [(BASE_80, BASE_116), (BASE_116, BASE_80)] {
             let notes = Notes::new(low, high, None);
             let before: BTreeMap<_, _> = crate::catalog::find(low)
                 .unwrap()

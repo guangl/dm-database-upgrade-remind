@@ -107,7 +107,7 @@ fn instance_bundle_compares_without_import_and_preserves_inputs() {
     fails(f.run(&["import", "--bundle", "prod.dmbundle"]), "格式版本");
     for (from, to, error) in [
         ("INSTANCE 1", "DEFAULTS 1", "格式版本"),
-        (low.as_str(), "8.1.4.80", "完整达梦构建号"),
+        (low.as_str(), "8.1.4", "基线"),
         ("\n4\n", "\n?\n", "记录数无效"),
         ("\n4\n", "\n5\n", "记录数不符"),
         ("FILE_VALUE", "DEFAULT_VALUE", "FILE_VALUE"),
@@ -176,7 +176,7 @@ fn compares_two_listed_versions_offline() {
 }
 
 #[test]
-fn short_versions_resolve_to_exact_builds_and_report_every_ambiguous_match() {
+fn legacy_pack_numbers_resolve_to_the_same_baseline() {
     let f = Fixture::new();
     let (low, high) = listed_versions(&f);
     let exact = success(f.run(&["compare", &low, &high]));
@@ -187,21 +187,15 @@ fn short_versions_resolve_to_exact_builds_and_report_every_ambiguous_match() {
     );
     assert_eq!(success(f.run(&["--config", "short.toml"])), exact);
     fails(f.run(&["compare", "8.1.4.80", &low]), "版本号相同");
-    fails(f.run(&["compare", "8.1.4.8", &high]), "未匹配到已知构建");
-
+    fails(f.run(&["compare", "8.1.4.8", &high]), "未收录版本 8.1.4.8");
     let other_pack = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack7";
-    success(f.run(&["add", other_pack]));
-    f.write("review.md", "previous");
-    let result = f.run(&["compare", &low, "8.1.4.116", "-o", "review.md"]);
-    assert_eq!(result.status.code(), Some(2));
-    assert!(result.stdout.is_empty());
-    let error = String::from_utf8(result.stderr).unwrap();
-    assert!(error.contains(&high) && error.contains(other_pack));
+    assert!(success(f.run(&["add", other_pack])).contains("重复"));
+    assert_eq!(success(f.run(&["compare", &low, other_pack])), exact);
     assert_eq!(
-        fs::read_to_string(f.0.join("review.md")).unwrap(),
-        "previous"
+        success(f.run(&["list"])),
+        success(f.run(&["--list-versions"]))
     );
-    assert_eq!(success(f.run(&["compare", &low, &high])), exact);
+    fails(f.run(&["compare", &high, other_pack]), "版本号相同");
 }
 
 #[test]
@@ -241,7 +235,7 @@ fn accepts_an_unlisted_source_with_an_export() {
         "export.csv",
     ]));
     for entry in [
-        "V8.1.4.70-Build(2025.06.01-123)ENT",
+        "8.1.4.70",
         "高版本默认参数清单",
         "实例 CSV 对照",
         "export.csv",
@@ -847,32 +841,37 @@ fn manually_recorded_builds_are_ordered_and_deduplicated_across_runs() {
     let original = success(f.run(&["--list-versions"]));
     let record = |v: &str| success(f.run(&["--record-version", v]));
     assert!(record(&built_in.to_lowercase()).contains("重复"));
-    let older = "V8.1.4.99-Build(2026.01.01-9)ENT Pack12";
-    let new = "V8.1.4.116-Build(2026.01.01-9)ENT Pack2";
-    let revision = "V8.1.4.116-Build(2026.01.01-10)ENT Pack2";
-    let pack = "V8.1.4.116-Build(2026.01.01-10)ENT Pack10";
-    let other = "V8.1.4.116-Build(2026.01.01-10)STD";
-    assert!(record(new).contains(&format!("新版：{built_in} →")));
-    assert!(record(older).contains(&format!("当前最高：{new}")));
-    assert!(record(revision).contains(&format!("新版：{new} →")));
-    assert!(record(pack).contains(&format!("新版：{revision} →")));
-    assert!(record(" v8.1.4.0116-build(2026.01.01-010)ent  pack010 ").contains("重复"));
-    assert!(record(other).contains("首次登记 STD"));
-    assert!(record(older).contains("重复"));
+    let newer = "8.1.4.120";
+    let legacy = "V8.1.4.120-Build(2026.01.01-9)ENT Pack2";
+    assert!(record(legacy).contains(&format!("新版：{built_in} → {newer}")));
+    assert!(record("8.1.4.99").contains(&format!("当前最高：{newer}")));
+    for alias in [
+        newer,
+        "v8.1.4.0120",
+        " V8.1.4.0120-Build(2026.02.01-10)STD Pack10 ",
+        "V8.1.4.120-Build(2026.01.01-9)ENT",
+    ] {
+        assert!(record(alias).contains("重复"), "{alias}");
+    }
     let known = success(f.run(&["--list-known-versions"]));
-    let lines: Vec<_> = known.lines().collect();
-    assert_eq!(lines.len(), original.lines().count() + 5);
-    assert_eq!(&lines[lines.len() - 4..], &[new, revision, pack, other]);
+    let mut expected = original.lines().collect::<Vec<_>>();
+    expected.extend(["8.1.4.99", newer]);
+    expected.sort_by_cached_key(|v| {
+        v.split('.')
+            .map(|part| part.parse::<u32>().unwrap())
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(known.lines().collect::<Vec<_>>(), expected);
     assert_eq!(success(f.run(&["--list-versions"])), original);
     for number in [
-        "8.1.4.116",
+        "8.1.4",
         "V8.1.4.116-Build(2026.02.30-10)ENT",
         "V8.1.4.116-Build(2026.01.01-10)ENT Pack",
         "V8.1.4.116-Build(2026.01.01-10)ENT\nPack7",
     ] {
         let out = f.run(&["--record-version", number]);
         assert_eq!(out.status.code(), Some(2));
-        fails(out, "完整达梦构建号");
+        fails(out, "基线");
     }
     assert_eq!(success(f.run(&["--list-known-versions"])), known);
 }
@@ -899,7 +898,7 @@ fn concurrent_registrations_only_report_one_new_build() {
     assert_eq!(messages.iter().filter(|s| s.starts_with("新版")).count(), 1);
     assert_eq!(messages.iter().filter(|s| s.contains("重复")).count(), 7);
     let list = success(f.run(&["--list-known-versions"]));
-    assert_eq!(list.lines().filter(|&v| v == number).count(), 1);
+    assert_eq!(list.lines().filter(|&v| v == "8.1.4.117").count(), 1);
 }
 
 #[test]
@@ -922,7 +921,7 @@ fn corrupt_manual_history_is_preserved() {
 fn source_counts_gate_import_and_upgrade_existing_unverified_snapshots() {
     let f = Fixture::new();
     let (low, _) = listed_versions(&f);
-    let new = "V8.1.4.120-Build(2026.10.12-99)ENT";
+    let new = "8.1.4.120";
     let detail = || success(f.run(&["list", "--details"]));
     let import = |counts: &str| f.run(&["import", new, "defaults.csv", "--source-counts", counts]);
     f.write(
@@ -970,7 +969,7 @@ fn source_counts_gate_import_and_upgrade_existing_unverified_snapshots() {
 #[test]
 fn retries_verified_import_after_the_counts_file_could_not_be_written() {
     let f = Fixture::new();
-    let build = "V8.1.4.120-Build(2026.10.12-99)ENT";
+    let build = "8.1.4.120";
     let data = f.0.join("data");
     let snapshots = data.join("defaults");
     let counts = snapshots.join(format!("{build}.counts"));
@@ -995,6 +994,51 @@ fn retries_verified_import_after_the_counts_file_could_not_be_written() {
 }
 
 #[test]
+fn importing_a_baseline_verifies_the_existing_pack_snapshot() {
+    let f = Fixture::new();
+    let data = f.0.join("data");
+    let snapshots = data.join("defaults");
+    fs::create_dir_all(&snapshots).unwrap();
+    let legacy = snapshots.join("V8.1.4.120-Build(2026.10.12-99)ENT Pack9.csv");
+    let csv = "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,7\n";
+    fs::write(&legacy, csv).unwrap();
+    f.write("input.csv", csv);
+    let run = |args: &[&str]| {
+        success(
+            f.command()
+                .env("DM_PLUGIN_DATA_DIR", &data)
+                .args(args)
+                .output()
+                .unwrap(),
+        )
+    };
+    assert!(run(&["list", "--details"]).contains("8.1.4.120\t已导入\t1\t—\t清单完整性未核实"));
+    run(&[
+        "import",
+        "8.1.4.120",
+        "input.csv",
+        "--source-counts",
+        "1,1,0",
+    ]);
+    let details = run(&["list", "--details"]);
+    assert!(details.contains("8.1.4.120\t已导入\t1\t—\t已核对采集统计"));
+    assert_eq!(
+        details
+            .lines()
+            .filter(|line| line.starts_with("8.1.4.120\t"))
+            .count(),
+        1
+    );
+    let report = run(&[
+        "compare",
+        "8.1.4.80",
+        "V8.1.4.120-Build(2026.10.12-99)ENT Pack1",
+    ]);
+    assert!(report.contains("| CAST_DIGIT_MODE | 1 | 7 |"));
+    assert_eq!(fs::read_to_string(legacy).unwrap(), csv);
+}
+
+#[test]
 fn malformed_source_build_with_instance_preserves_previous_report() {
     let f = Fixture::new();
     let (_, high) = listed_versions(&f);
@@ -1009,7 +1053,7 @@ fn malformed_source_build_with_instance_preserves_previous_report() {
         "review.md",
     ]);
     assert_eq!(result.status.code(), Some(2));
-    fails(result, "需要完整达梦构建号，例如");
+    fails(result, "基线");
     assert_eq!(
         fs::read_to_string(f.0.join("review.md")).unwrap(),
         "previous"
@@ -1021,12 +1065,11 @@ fn imports_persistent_defaults_and_compares_both_directions() {
     let f = Fixture::new();
     let (low, _) = listed_versions(&f);
     let new = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
-    let alias = "v8.1.4.120-build(2026.10.12-099)ent pack02";
+    let alias = "v8.1.4.120-build(2026.10.12-099)ent pack09";
     f.write("one.csv", "\u{feff}PARA_NAME,DEFAULT_VALUE\r\nCAST_DIGIT_MODE,7\r\nTEST_NULL,\r\nTEST_TEXT,\" hello,world \"\r\n");
     let import = |v: &str, path: &str| f.run(&["--import-defaults", v, path]);
     assert!(success(import(new, "one.csv")).contains("3 项"));
     fs::remove_file(f.0.join("one.csv")).unwrap();
-    assert!(success(f.run(&["--list-known-versions"])).contains(new));
     assert!(success(f.run(&["--record-version", alias])).contains("重复"));
     f.write(
         "two.csv",
@@ -1034,7 +1077,7 @@ fn imports_persistent_defaults_and_compares_both_directions() {
     );
     assert!(success(import(alias, "two.csv")).contains("相同清单"));
     f.write("bad.csv", "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,9\n");
-    fails(import(new, "bad.csv"), "不同");
+    fails(import(alias, "bad.csv"), "不同");
     let report = success(f.run(&["--low-version", &low, "--high-version", alias]));
     assert!(report.contains("| CAST_DIGIT_MODE | 1 | 7 |"));
     assert!(report.contains("| TEST_NULL | 待核实 |"));
@@ -1096,14 +1139,14 @@ fn imports_lossless_bundles_and_rejects_inconsistent_metadata_without_writes() {
         ("DEFAULTS 1", "DEFAULTS 2", "格式版本"),
         ("3,3,1", "3,3,0", "采集统计不匹配"),
         ("3,3,1", "bad", "统计格式"),
-        (build, "8.1.4.120", "完整达梦构建号"),
+        (build, "8.1.4", "基线"),
         (",IS_NULL", ",OTHER", "三列"),
         ("TEST_NULL,,1", "TEST_NULL,x,1", "IS_NULL"),
         ("TEST_NULL,,1", "TEST_NULL,,2", "IS_NULL"),
     ] {
         f.write("bundle", &bundle.replace(from, to));
         fails(import(), error);
-        assert!(!success(f.run(&["list"])).contains(build));
+        assert!(!success(f.run(&["list"])).contains("8.1.4.120"));
     }
     f.write("bundle", &bundle);
     assert!(success(import()).contains("已核对采集统计"));
@@ -1143,7 +1186,7 @@ fn command_runs_the_full_import_and_review_workflow() {
     assert!(help.contains("--bundle <FILE>"));
     assert!(success(run(&["add", new])).contains("新版"));
     assert!(success(run(&["import", new, "default values.csv"])).contains("1 项"));
-    assert!(success(run(&["list"])).lines().any(|n| n == new));
+    assert!(success(run(&["list"])).lines().any(|n| n == "8.1.4.120"));
     success(run(&["compare", &low, new, "-o", "review.md"]));
     assert!(
         fs::read_to_string(f.0.join("review.md"))
@@ -1172,13 +1215,13 @@ fn dm_completion_uses_host_catalog_clap_options_and_working_directory() {
         "debug\n"
     );
     assert_eq!(call(&["__complete", "compare", "--conf"]), "--config\n");
-    let new = "V8.1.4.987-Build(2026.01.01-1)ENT Pack2";
-    assert!(call(&["__complete", "import", "V8.1.4.987"]).is_empty());
+    let new = "8.1.4.987";
+    assert!(call(&["__complete", "import", "8.1.4.98"]).is_empty());
     assert!(!data.exists());
     call(&["add", new]);
     assert!(data.join("manual-versions.txt").is_file());
     assert_eq!(
-        call(&["__complete", "--import-defaults", "V8.1.4.987"]),
+        call(&["__complete", "--import-defaults", "8.1.4.98"]),
         format!("{new}\n")
     );
     f.write("export with spaces.csv", "");
@@ -1210,8 +1253,12 @@ fn scoped_directories_preserve_legacy_history_and_respect_host_config() {
     };
     let legacy = f.0.join("dm-upgrade-remind");
     fs::create_dir(&legacy).unwrap();
-    let build = "V8.1.4.120-Build(2026.01.01-123)ENT Pack2";
-    fs::write(legacy.join("manual-versions.txt"), format!("{build}\n")).unwrap();
+    let build = "8.1.4.120";
+    fs::write(
+        legacy.join("manual-versions.txt"),
+        "V8.1.4.120-Build(2026.01.01-123)ENT Pack2\nV8.1.4.120-Build(2026.01.01-123)ENT Pack4\n",
+    )
+    .unwrap();
     assert!(success(run(&["list"])).lines().any(|line| line == build));
     assert!(success(run(&["add", build])).contains("重复"));
     let previous = f.0.join("@guangl/upgrade-remind");
@@ -1302,7 +1349,7 @@ fn preflight_and_postupgrade_acceptance_follow_recorded_decisions() {
     f.write(
         "before",
         &bundle(
-            &low,
+            "V8.1.4.80-Build(2025.07.28-285229)ENT Pack88",
             "CAST_DIGIT_MODE,1,0\nCHAR_CHECK_INTEGRATED,1,1\nRETIRED,9,9\n",
         ),
     );
@@ -1330,6 +1377,9 @@ fn preflight_and_postupgrade_acceptance_follow_recorded_decisions() {
     );
     let template = fs::read_to_string(f.0.join("plan.toml")).unwrap();
     let mut plan: toml::Value = toml::from_str(&template).unwrap();
+    assert_eq!(plan["target"].as_str(), Some(high.as_str()));
+    plan["target"] = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6".into();
+    f.write("plan.toml", &toml::to_string(&plan).unwrap());
     let verify = [
         "verify",
         "--checklist",
@@ -1340,7 +1390,7 @@ fn preflight_and_postupgrade_acceptance_follow_recorded_decisions() {
         "accepted.md",
     ];
     f.write("after", &bundle(&low, "CAST_DIGIT_MODE,1,1"));
-    fails(f.run(&verify), "目标构建不符");
+    fails(f.run(&verify), "目标基线版本不符");
     assert!(!f.0.join("accepted.md").exists());
     f.write("after", &bundle(&high, "CAST_DIGIT_MODE,0,0"));
     let result = || fs::read_to_string(f.0.join("accepted.md")).unwrap();
@@ -1358,7 +1408,13 @@ fn preflight_and_postupgrade_acceptance_follow_recorded_decisions() {
     save(&plan);
     assert_eq!(f.run(&verify).status.code(), Some(3));
     assert!(result().contains("偏离预期 1 项") && result().contains("SQL &#124; 演练"));
-    f.write("after", &bundle(&high, "CAST_DIGIT_MODE,1,1"));
+    f.write(
+        "after",
+        &bundle(
+            "V8.1.4.116-Build(2025.09.09-292243)ENT Pack22",
+            "CAST_DIGIT_MODE,1,1",
+        ),
+    );
     assert_eq!(f.run(&verify).status.code(), Some(3));
     assert!(result().contains("符合预期 2 项") && result().contains("业务待验证或失败 1 项"));
     plan["checks"][0]["business_result"] = "通过".into();
@@ -1391,6 +1447,136 @@ fn preflight_and_postupgrade_acceptance_follow_recorded_decisions() {
     plan["format"] = 2.into();
     save(&plan);
     fails(f.run(&verify), "格式版本");
+}
+
+fn snapshot(build: &str, rows: &[&str]) -> String {
+    format!(
+        "DM-UPGRADE-INSTANCE 1\n{build}\n{}\nNAME,PARA_VALUE,FILE_VALUE\n{}\n",
+        rows.len(),
+        rows.join("\n")
+    )
+}
+
+#[test]
+fn snapshot_diff_reports_observed_values_without_a_catalog_or_plan() {
+    let f = Fixture::new();
+    f.write(
+        "before",
+        &snapshot(
+            "V8.1.4.120-Build(2026.10.12-99)ENT Pack2",
+            &[
+                "RUN_ONLY,1,0",
+                "BOTH,1,3",
+                "OLD,7,7",
+                "SAME,,",
+                "FILE_ONLY,1,1",
+            ],
+        ),
+    );
+    f.write(
+        "after",
+        &snapshot(
+            "V8.1.4.120-Build(2026.10.12-99)ENT Pack7",
+            &[
+                "FILE_ONLY,1,2",
+                "NEW,9,9",
+                "same,,",
+                "RUN_ONLY,001,0",
+                "BOTH,,\"<a>|b\nc\"",
+            ],
+        ),
+    );
+    let args = ["diff", "--before", "before", "--after", "after"];
+    let report = success(f.run(&args));
+    for source in ["before", "after"] {
+        assert!(report.contains(&format!("| 8.1.4.120 | {source} | 5 |")));
+    }
+    for (category, row) in [
+        ("仅运行值变化", "| RUN_ONLY | 1 | 001 | 0 | 0 |"),
+        ("仅文件值变化", "| FILE_ONLY | 1 | 1 | 1 | 2 |"),
+        (
+            "运行值和文件值均变化",
+            "| BOTH | 1 | （空字段） | 3 | &lt;a&gt;&#124;b<br>c |",
+        ),
+        (
+            "仅后次采集有",
+            "| NEW | （未采集到该参数） | 9 | （未采集到该参数） | 9 |",
+        ),
+        (
+            "仅前次采集有",
+            "| OLD | 7 | （未采集到该参数） | 7 | （未采集到该参数） |",
+        ),
+    ] {
+        assert!(report.contains(&format!("{category} 1 项")), "{report}");
+        let section = report
+            .split("\n## ")
+            .find(|s| s.starts_with(category))
+            .unwrap();
+        assert!(section.contains(row), "{section}");
+    }
+    assert!(report.contains("两项值均相同 1 项") && !report.contains("| SAME |"));
+
+    f.write("drift.md", "old report");
+    let saved = f.run(&[args.as_slice(), &["-o", "drift.md", "--exit-code"]].concat());
+    assert_eq!(saved.status.code(), Some(3));
+    assert!(saved.stdout.is_empty());
+    assert_eq!(fs::read_to_string(f.0.join("drift.md")).unwrap(), report);
+}
+
+#[test]
+fn snapshot_diff_uses_either_stream_and_ignores_build_only_changes() {
+    let f = Fixture::new();
+    let records = ["A,1,2", "B,3,4"];
+    let before = snapshot("V8.1.4.70-Build(2025.06.01-123)ENT", &records);
+    let after = snapshot(
+        "V8.1.4.72-Build(2025.07.01-456)ENT",
+        &[records[1], records[0]],
+    );
+    f.write("before", &before);
+    f.write("after", &after);
+    for (first, second, input) in [("-", "after", &before), ("before", "-", &after)] {
+        let args = [
+            "diff",
+            "--before",
+            first,
+            "--after",
+            second,
+            "--exit-code",
+            "-o",
+            "-",
+        ];
+        let report = success(with_pipe(&f, &args, input.as_bytes()));
+        assert!(report.contains("标准输入") && report.contains("两项值均相同 2 项"));
+        assert!(!report.contains("| A |") && !report.contains("| B |"));
+    }
+    let two_streams = f.run(&["diff", "--before", "-", "--after", "-"]);
+    assert_eq!(two_streams.status.code(), Some(2));
+    fails(two_streams, "标准输入");
+}
+
+#[test]
+fn snapshot_diff_preserves_inputs_and_prior_reports_on_errors() {
+    let f = Fixture::new();
+    let build = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    let valid = snapshot(build, &["K,1,1"]);
+    for name in ["before", "after"] {
+        f.write(name, &valid);
+        fs::hard_link(f.0.join(name), f.0.join(format!("{name}-alias"))).unwrap();
+    }
+    let args = ["diff", "--before", "before", "--after", "after", "-o"];
+    for name in ["before-alias", "after-alias"] {
+        fails(f.run(&[args.as_slice(), &[name]].concat()), "路径冲突");
+        assert_eq!(fs::read_to_string(f.0.join(name)).unwrap(), valid);
+    }
+    f.write("drift.md", "previous");
+    f.write("after", &valid.replace("\n1\nNAME", "\n2\nNAME"));
+    let invalid = f.run(&[args.as_slice(), &["drift.md", "--exit-code"]].concat());
+    assert_eq!(invalid.status.code(), Some(1));
+    fails(invalid, "记录数不符");
+    assert_eq!(
+        fs::read_to_string(f.0.join("drift.md")).unwrap(),
+        "previous"
+    );
 }
 
 #[test]

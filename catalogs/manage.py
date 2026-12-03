@@ -61,6 +61,10 @@ def load_sources():
             for value in row
         ):
             raise ValueError(f"{version}: invalid version metadata")
+        if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){3}", version) or any(
+            int(part) > 0xFFFFFFFF for part in version.split(".")
+        ):
+            raise ValueError(f"{version}: expected a canonical four-part baseline version")
         if version in names or snapshot.lower() in snapshots:
             raise ValueError(f"{version}: duplicate version or snapshot {snapshot}")
         names.add(version)
@@ -99,7 +103,7 @@ def schema_signature(connection):
     """).fetchall()
     macros = connection.execute("""
         SELECT function_name, parameters, macro_definition FROM duckdb_functions()
-        WHERE schema_name = 'main' AND NOT internal AND function_type = 'table_macro'
+        WHERE schema_name = 'main' AND NOT internal AND function_type IN ('macro', 'table_macro')
         ORDER BY function_name
     """).fetchall()
     return tables, macros

@@ -21,7 +21,7 @@ def render():
         defaults = {r["NAME"]: r["DEFAULT_VALUE"] or None
                     for r in records(CATALOGS / row["snapshot"])}
         builds.append(dict(id=row["build_id"], version=row["version"],
-                           platform=row["platform"], defaults=defaults))
+                           platform=row["platform"], source=row["source"], defaults=defaults))
     notes = records(CATALOGS / "parameter-notes.tsv", "\t")
     data = json.dumps(dict(builds=builds, notes=notes), ensure_ascii=False,
                       separators=(",", ":"))

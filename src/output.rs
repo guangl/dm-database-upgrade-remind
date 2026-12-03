@@ -91,7 +91,7 @@ pub fn check_paths(
     let mut paths = Vec::new();
     for (label, path, writable) in [
         ("配置", config, false),
-        ("实例 CSV", instance, false),
+        ("实例输入", instance, false),
         ("报告", output, true),
         ("日志", log, true),
         ("验收清单", checklist, true),

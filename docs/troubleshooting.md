@@ -12,7 +12,7 @@
 | 没有指定日志、尚未完成路径校验、日志无法打开，或运行 `import`、`verify` 等独立命令遇到运行错误 | 查看 stderr 的「错误日志」路径。每次失败创建独立的 `error-*.log`，存放于 `$XDG_STATE_HOME/dm-database-upgrade-remind/logs/`，通常为 `~/.local/state/dm-database-upgrade-remind/logs/`。Rust CLI 找不到用户状态根目录时使用系统临时目录。 |
 | 采集脚本运行失败、维护脚本遇到操作系统异常 | 查看 stderr 的「错误日志」路径。采集脚本和随包的 `scripts/io-errors.tsv` 放在同一目录即可使用完整分类；单独复制脚本时，系统故障按通用码 `DMR-IO-999` 报告。 |
 | 指定日志写入失败 | stderr 同时显示原始错误和日志故障；CLI 尝试写独立错误日志。如果独立日志也无法写入，stderr 会提示「无法保存错误日志」。 |
-| 帮助、命令行解析、验收待办和 Unix stdout 断管 | 帮助走标准输出；参数解析错误见 stderr；返回 3 的验收项见报告；Unix stdout 提前关闭保留 141 的静默退出行为。 |
+| 帮助、命令行解析、验收待办和 Unix stdout 断管 | 帮助走标准输出；参数解析错误见 stderr；返回 3 的验收项或实例参数差异见报告；Unix stdout 提前关闭保留 141 的静默退出行为。 |
 
 已分类的项目码见下文系统对照表。其余有原生编号的系统错误以 `DMR-IO-999` 保留原文。CSV 格式校验、参数校验及只含数据库厂商信息的驱动异常保留各自消息。磁盘或网络故障只有在操作系统、驱动或库向应用返回错误时才能记录，进程被强制终止或整机掉电可能没有应用日志。
 
@@ -20,10 +20,10 @@
 
 | Return code | Description | 下一步 |
 | --- | --- | --- |
-| 0 | 命令成功，包括显示帮助、发现参数差异、重复登记相同构建。 | 比较成功后仍须查看报告里的升级待办。 |
+| 0 | 命令成功，包括显示帮助、常规比较发现差异、重复登记相同构建。 | 比较成功后仍须查看报告里的升级待办。 |
 | 1 | CLI 已开始处理，但配置、构建、输入数据、文件或运行环境有问题。Python 工具的采集或校验失败也通常返回 1。 | 按 stderr 的原文定位下表。带路径的错误优先核对该路径和末尾原因。 |
-| 2 | 用法错误，包括参数解析失败、必需参数缺失、选项冲突、短版本号有歧义。 | 运行相应子命令的 `--help`，修正调用。 |
-| 3 | 仅用于 `verify`。验收报告已写出，至少有一项参数或业务验证尚未通过。 | 打开报告逐项处理，见“升级后验收”。此时 stderr 可以为空。 |
+| 2 | 用法错误，包括参数解析失败、必需参数缺失、选项冲突、版本号格式无效。 | 运行相应子命令的 `--help`，修正调用。 |
+| 3 | `verify` 有待处理的验收项，或 `diff --exit-code` 检测到参数集合、运行值或文件值有差异。 | 报告已生成。验收时核对期望值和业务结果，对比两个实例包时核对变更记录。此时 stderr 可以为空。 |
 | 141 | Unix 下 CLI 写标准输出时下游管道已关闭。 | 使用 `head` 等提前结束读取时可能符合预期。需要完整报告时直接用 `-o review.md` 保存。 |
 
 在 Bash / Zsh 中可单独运行命令并立即记录其状态。例如，已有清单与升级后实例包时，在可写目录执行以下命令。标准输出、错误和验收结果各有去向，避免管道末端的退出码掩盖插件状态。
@@ -40,27 +40,24 @@ PowerShell 中在调用可执行文件后立即读取 `$LASTEXITCODE`。本手�
 
 | 报错原文或关键词 | 码 | 原因与解决方法 |
 | --- | --- | --- |
-| `unexpected argument`、`unrecognized subcommand`、`required arguments`、`cannot be used with`、`invalid value` | 2 | 对照当前子命令的帮助检查拼写、必填值和互斥项。例如用 `compare --from before.dmbundle --to 8.1.4.116` 时移除源版本和 `--instance`。完整构建号含空格和括号，请整体加引号。 |
+| `unexpected argument`、`unrecognized subcommand`、`required arguments`、`cannot be used with`、`invalid value` | 2 | 对照当前子命令的帮助检查拼写、必填值和互斥项。例如用 `compare --from before.dmbundle --to 8.1.4.116` 时移除源版本和 `--instance`。 |
 | `请指定源版本`、`缺少 --low-version、配置项 low_version 或 --from` | 2 | 快速版本对照可用 `dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116`。实例预检则用上行的 `--from` 和 `--to`。 |
-| `需要完整达梦构建号`、`源构建号 … 无效`、`目标构建号 … 无效` | 2（参数），1（文件内容） | `add`、按构建导入 CSV 需要完整号，例如 `'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'`。比较时还接受四段短号。若报错来自采集包或清单，核对包内构建信息并从对应实例重新采集，或恢复正确清单。 |
-| `未匹配到已知构建` | 1 | 短号没有匹配项。用 `dm-database-upgrade-remind list --details` 核对，再指定完整号；需要该版本默认值时还须导入清单。 |
-| `匹配到多个构建，请指定完整构建号` | 2 | 同一四段号对应多个构建，从错误列出的候选中选择与实例的日期、修订号、版别、Pack 一致的一行。 |
+| `需要四段达梦基线版本号`、`源版本号 … 无效`、`目标版本号 … 无效` | 2（参数），1（文件内容） | 使用四段数字，例如 `8.1.4.116`。旧格式的完整构建号可直接读取。若报错来自采集包或清单，核对对应的版本字段。 |
 | `低版本和高版本的版本号相同` | 1 | 两个输入解析为同一构建，核对源实例和实际升级目标。 |
 | `未收录版本` | 1 | 缺少默认参数快照。用对应构建采集默认包，再运行 `dm-database-upgrade-remind import --bundle defaults.dmbundle`。目标快照始终必需；有源实例数据时可在缺源快照的情况下预检。`add` 只登记构建号。 |
-| `版本记录无效` | 1 | 检查插件数据目录的 `manual-versions.txt` 及 `defaults/` 中的 CSV 文件名。备份后按报出的记录纠正，手动登记文件应每行一个完整构建号，再运行 `list --details`。 |
+| `版本记录无效` | 1 | 检查插件数据目录的 `manual-versions.txt` 及 `defaults/` 中的 CSV 文件名。备份后按报出的记录纠正，手动登记文件应每行一个基线版本号，再运行 `list --details`。 |
 | `读取配置 … 失败`、`配置 … 无效，请检查 TOML 语法、字段名和字段类型` | 1 | 核对实际加载的路径及提示行，与发行包的 `config.example.toml` 比较。使用下划线字段名，路径和版本写成字符串，日志级别为 `error`、`info` 或 `debug`。可用 `compare --config 文件` 指定配置。 |
 | `须为非空版本号`、`须为非空路径`、`配置中的 from 与 low_version、instance 不能同时使用` | 1 | 删除不用的键或填入有效值。源数据选 `from`，或选 `low_version` 并按需提供 `instance`。配置内的相对路径以配置文件所在目录为基准，命令行路径以工作目录为基准。 |
 
 ## 采集实例与默认值
 
-以下消息来自 `python3 scripts/collect_defaults.py`。参数解析失败返回 2，表内采集错误返回 1。默认模式生成供 `import --bundle` 使用的默认参数包；加 `--instance` 生成供 `compare --from` 或 `verify --from` 使用的实例包。
+以下消息来自 `python3 scripts/collect_defaults.py`。参数解析失败返回 2，表内采集错误返回 1。默认模式生成供 `import --bundle` 使用的默认参数包；加 `--instance` 生成供 `compare --from`、`verify --from` 或 `diff` 使用的实例包。
 
 | 报错原文或关键词 | 原因与解决方法 |
 | --- | --- |
 | `请先安装可用的达梦 dmPython 驱动` | 在运行脚本的同一个 Python 环境中安装与客户端架构相符的驱动和所需客户端库，先用 `python3 -c "import dmPython"` 验证。 |
 | `采集失败：…`（驱动、连接、权限或文件异常） | 保留后面的驱动错误号和描述。连接失败核对 `--host`、`--port`、服务状态及账号；查询失败用同一账号检查能否查询 `V$INSTANCE` 和 `V$DM_INI`。密码输入遇到 EOF 时在交互终端重试。文件异常检查 `-o` 的父目录是否存在且可写。 |
-| `V$INSTANCE 必须返回一条实例记录`、`无法识别 V$INSTANCE 构建字段`、`V$INSTANCE 的 BUILD_VERSION 与 ID_CODE 不一致` | 用同一连接执行 `SELECT SVR_VERSION, BUILD_VERSION, ID_CODE FROM V$INSTANCE`。核对目标节点、行数和原始字段。若字段格式尚未支持，将这三个构建字段交给维护者核对。 |
-| `ID_CODE 未提供 Pack`、`dminit HELP 的完整构建号与源实例不一致或横幅格式无法识别` | 指定该实例同一安装包的 `--dminit /实际安装目录/bin/dminit`。脚本只调用 HELP；若提示无法执行、超时或退出异常，单独运行该程序的 `HELP` 核对权限、横幅和构建号。 |
+| `V$INSTANCE 必须返回一条实例记录`、`无法识别 V$INSTANCE 基线版本` | 用同一连接执行 `SELECT SVR_VERSION, BUILD_VERSION FROM V$INSTANCE`，核对节点、行数和两个版本字段。 |
 | `参数记录与源库统计不符或存在重复名称` | 重新查询 `V$DM_INI` 的行数、不同参数名数，默认值采集还要核对 SQL NULL 数。在同一实例、参数记录稳定时重新采集。 |
 | `无效的参数名`、`的值并非字符串或 SQL NULL` | 采集器要求参数名仅含大写 ASCII 字母、数字、下划线。检查报出的记录和驱动返回类型，保留原始值供维护者核对。 |
 
@@ -71,7 +68,7 @@ PowerShell 中在调用可执行文件后立即读取 `$LASTEXITCODE`。本手�
 | 报错原文或关键词 | 原因与解决方法 |
 | --- | --- |
 | `无法打开`、`读取采集文件失败` | 核对输入路径、读权限和 UTF-8 编码。标准输入方式要确认上游成功写出完整内容。Unix 下未显式指定实例输入时，管道或套接字也可能被当作实例 CSV 读取。 |
-| `采集文件标识或格式版本不正确，需要` | 核对首行：默认包为 `DM-UPGRADE-DEFAULTS 1`，实例包为 `DM-UPGRADE-INSTANCE 1`。普通默认值 CSV 用 `import '完整构建号' defaults.csv`，普通实例 CSV 用 `compare 源版本 目标版本 --instance instance.csv`。 |
+| `采集文件标识或格式版本不正确，需要` | 核对首行：默认包为 `DM-UPGRADE-DEFAULTS 1`，实例包为 `DM-UPGRADE-INSTANCE 1`。普通默认值 CSV 用 `import 8.1.4.116 defaults.csv`，普通实例 CSV 用 `compare 源版本 目标版本 --instance instance.csv`。 |
 | `实例包记录数无效`、`实例包记录数不符`、`实例包需要 PARA_VALUE、FILE_VALUE 两列` | 重新采集或传输完整的 `--instance` 包。第三行是十进制记录数，其后 CSV 标准表头为 `NAME,PARA_VALUE,FILE_VALUE`。 |
 | `CSV 第 … 列缺少列名`、`CSV 列名重复`、`CSV 参数名列有歧义` | 修正表头的空字段、尾随逗号和重复列名。名称列只保留 `PARA_NAME` 或 `NAME` 之一；大小写和两端空格不区分。 |
 | `CSV 缺少参数名列`、`CSV 仅包含参数名，缺少参数值列` | 用含名称列和相应值列的 CSV 重新导出，确认分隔符为逗号。实例对照宜导出 `PARA_NAME,PARA_VALUE,FILE_VALUE`。 |
@@ -81,7 +78,7 @@ PowerShell 中在调用可执行文件后立即读取 `$LASTEXITCODE`。本手�
 | `无效的参数名`、`IS_NULL 必须为 0 或 1，且为 1 时默认值必须为空` | 核对名称只含字母、数字、下划线。SQL NULL 写空值并标 1，真实空字符串写空值并标 0。两列 CSV 会把空值读作 NULL。 |
 | `统计格式为 总数,唯一参数名数,NULL数` | 传给 `--source-counts` 时格式错返回 **2**；包内或已存 `.counts` 格式错返回 **1**。按顺序提供三个非负整数，以英文逗号分隔。 |
 | `采集统计不匹配` | 源统计与解析出的记录不同。核对同一实例的 `COUNT(*)`、`COUNT(DISTINCT PARA_NAME)`、`COUNT(*) - COUNT(DEFAULT_VALUE)` 和导出范围，重新导入同一批次的数据。若提示本地 `.counts` 路径，从可信备份核对同名 CSV 与统计文件。 |
-| `已有不同的默认参数清单，已保留原记录` | 同一完整构建号已有不同内容。比对构建号、来源实例、参数名、空字符串及 NULL；保留两份证据，确认正确来源后再处理。相同清单可重复导入。 |
+| `不同的默认参数清单` | 按报出的来源核对同一基线的默认值。检查参数名、空字符串和 NULL，再选择应使用的快照。旧文件保留在原位置，相同内容可重复导入。 |
 
 `清单完整性未核实` 是报告状态。使用源库采集包或携带真实源库统计的 `import --source-counts` 导入后，可用 `list --details` 查看是否已核对。
 
@@ -150,7 +147,7 @@ Win32 系统编号见微软的[错误码 0–499](https://learn.microsoft.com/en
 | 可能看到的原因 | Linux / macOS 系统码（若暴露） | 应检查什么 |
 | --- | --- | --- |
 | `Connection refused`（DMR-IO-015） | ECONNREFUSED，111 / 61 | 核对 `--host`、`--port` 与实际实例监听端口，在同一采集机验证能连接该实例后重试。 |
-| `Connection timed out`、`Operation timed out`（DMR-IO-016） | ETIMEDOUT，110 / 60 | 检查到目标主机和端口的路由、防火墙与服务响应。若原文只指向 `dminit HELP` 子进程超时，改查本机 dminit 的执行环境。 |
+| `Connection timed out`、`Operation timed out`（DMR-IO-016） | ETIMEDOUT，110 / 60 | 检查到目标主机和端口的路由、防火墙与服务响应。 |
 | `Connection reset by peer`（DMR-IO-017） | ECONNRESET，104 / 54 | 对照数据库和网络设备日志检查期间是否断连、重启。连接稳定后重新采集完整包，并核对输出的记录数。 |
 | 登录失败、账号无权查询视图 | 以 dmPython 实际给出的达梦错误号为准 | 用同一账号和实例验证登录，再分别查询 `V$INSTANCE` 和 `V$DM_INI`，据失败的操作修正凭据或查询授权。 |
 
@@ -161,7 +158,7 @@ Win32 系统编号见微软的[错误码 0–499](https://learn.microsoft.com/en
 | `写入 … 输出失败` | CLI 的 `-o` 在同目录先写临时文件，刷新并同步成功后才替换报告。若替换前失败，已有报告仍是旧版。shell 的 `> report.md` 则可能提前截断文件。 | 在健康、可写的目录用新文件名重跑，核对本次退出码和报告中的构建号。 |
 | `创建验收清单 … 失败`、`写入日志失败` | 报告先于验收清单生成。日志采用追加模式，日志里的最后一条也可能不完整。 | 分别确认报告、清单和日志。保留 DBA 填写过的清单，新生成的清单选未占用的名称。 |
 | `写入 …defaults… 失败` | 导入先发布 CSV，再发布同名 `.counts`。中途失败可能已有 CSV，完整性仍显示未核实。 | 空间和权限恢复后重试导入同一份带统计的原包，用 `dm-database-upgrade-remind list --details` 确认显示「已核对采集统计」。 |
-| `登记版本失败`、`安装 … 失败` | 登记历史和内置数据库都经临时文件发布。失败可能发生在创建、加锁、同步或最后发布阶段。 | 登记用 `list` 检查完整构建号；安装用 `--install-data` 重跑，相同内容的已有库可通过校验。 |
+| `登记版本失败`、`安装 … 失败` | 登记历史和内置数据库都经临时文件发布。失败可能发生在创建、加锁、同步或最后发布阶段。 | 登记用 `list` 检查基线版本号；安装用 `--install-data` 重跑，相同内容的已有库可通过校验。 |
 | `采集失败：[Errno …]` | 采集脚本先在目标目录写临时包，完成后替换目的文件。已有同名包可能仍来自上次采集。 | 修复后采集到新文件名，核对「已采集」回执、构建号与行数；默认包用 `import --bundle`，实例包用 `compare --from` 或 `verify --from` 校验。 |
 
 **实测范围。** macOS 上用 CLI 复现了缺失文件、输入无读权限、中间路径非目录、目录误作输入、循环链接、文件名过长、目标目录无写权限，以及卷写满。磁盘写满测试使用独立的 20 MiB 卷，写报告返回 1 并显示系统码 28；指定日志和 stderr 都记录了 DMR-IO-002 及原始系统码，目标处的旧报告保持完整。释放空间后同一命令返回 0，生成 3,641 字节报告。介质损坏、网络中断和 Windows 故障条目依据代码传播路径与平台错误定义整理。
@@ -189,7 +186,7 @@ Win32 系统编号见微软的[错误码 0–499](https://learn.microsoft.com/en
 | `--checklist 需要文件路径` | 2 | 为 `compare --checklist` 提供 TOML 文件路径，例如 `--checklist plan.toml`。 |
 | `验收清单已存在`、`创建验收清单 … 失败` | 1 | 保留 DBA 已填写的清单。生成新版时使用未占用的文件名，检查父目录和写权限。报告先于清单写出，应分别检查两个文件。 |
 | `读取清单 … 失败`、`验收清单格式错误`、`无法识别的验收清单格式版本` | 1 | 用 `verify --checklist` 指定可读的 UTF-8 TOML 文件。用当前版本的 `compare --checklist` 生成新模板，对照修正字段、类型及业务结果枚举，再迁入已确认的填写项。当前格式版本为 1。 |
-| `目标构建不符` | 1 | 比较报错列出的清单目标与实际采集构建，确认升级是否完成、是否连到预期节点，再用升级后实例的 `--instance` 包验收。 |
+| `目标基线版本不符` | 1 | 比较报错列出的清单目标与实际采集构建，确认升级是否完成、是否连到预期节点，再用升级后实例的 `--instance` 包验收。 |
 | `清单参数名为空或重复`、`同时要求参数缺席和具体运行值` | 1 | 每个名称只保留一个条目。要求参数消失时设 `expect_absent = true` 并清空 `expected_run`；要求具体值时填写期望字符串并取消缺席要求。 |
 | `偏离预期` | 3 | 实际运行值与期望字符串不同，或要求缺席的参数仍存在。DBA 核对升级方案和实际生效值，处置后重新采集并验收。 |
 | `采集缺项`、`预期待确认` | 3 | 前者指参数或运行值缺失，需核对目标实例并补采；后者指已有运行值但清单未填写期望，需按已确认的升级方案填写 `expected_run`。 |
@@ -202,7 +199,7 @@ Win32 系统编号见微软的[错误码 0–499](https://learn.microsoft.com/en
 | 查询错误 | 原因与解决方法 |
 | --- | --- |
 | `未知低版本`、`未知高版本` | 对应参数为 NULL 或没有精确匹配。核对版本字符串和打开的 DuckDB 文件。CLI 导入的本地 CSV 供 CLI 使用；要用 SQL 查询新快照，需由维护者将其加入参数库并重建。 |
-| `低版本和高版本的版本号相同` | SQL 的两个版本参数相等。分别从版本表选取实际升级前后的完整构建号，再执行查询。 |
+| `低版本和高版本的版本号相同` | SQL 的两个版本参数相等。分别从版本表选取实际升级前后的基线版本号，再执行查询。 |
 
 ## 参数库、网页和发行维护
 
@@ -220,7 +217,7 @@ Win32 系统编号见微软的[错误码 0–499](https://learn.microsoft.com/en
 | Cargo 构建脚本提示 `invalid headers`、`manifest headers`、`snapshot headers`、`invalid parameter name`、`duplicate parameter`、`empty manifest`、`duplicate version`、`duplicate snapshot`、`invalid snapshot filename`、`expected a regular snapshot file` 或 `invalid <字段>` | 按日志中的源文件、字段和上表的 CSV 规则修改后，先校验参数库，再执行 `cargo build --locked`。`write catalog registry` 表示无法写入构建输出，检查构建目录权限与空间。此处应读取 Cargo 的进程状态。 |
 | `Regenerate docs/assets/catalog.js with scripts/build_web_catalog.py` | 网页数据与 CSV 不同步，`--check` 返回 1。执行 `python3 scripts/build_web_catalog.py` 后再加 `--check` 校验。若显示 Python 异常，按最后一行定位缺文件、表头、编码或写权限问题。 |
 | HTML 报告出现 `missing parameter note reference` 或 `missing parameter description` | 程序内置的参数说明 TSV 缺列，可能使进程异常终止。使用者可先输出 Markdown 报告；维护者检查 `catalogs/parameter-notes.tsv` 的每行是否含制表符分隔的 name、reference、description 三列，修正后重新构建。 |
-| 网页显示「请选择两个不同的已收录构建。」或「当前条件下没有匹配项」 | 网页提示无进程退出码。重新选择两个构建；结果为空时清除搜索词并切换差异分组。 |
+| 网页显示「请选择两个不同的已收录基线版本。」或「当前条件下没有匹配项」 | 网页提示无进程退出码。重新选择两个构建；结果为空时清除搜索词并切换差异分组。 |
 | 发行任务提示 `Expected tag v…, got …` 或 `SHA-256 mismatch: <archive>` | 对应检查步骤返回 1。前者需核对标签与该提交的 Cargo 包版本；后者需从同一 Release 重新获取对应资产并对照 GitHub 的摘要，查明差异再继续发布。 |
 
 仍无法解决时，请记录工具版本、子命令、退出码和完整 stderr。验收问题附上相关参数行及报告状态；采集问题附上驱动错误号、构建字段和脱敏后的表头或统计即可。评审命令如需更多上下文，可加 `--log-level debug --log-file review.log`。参数解析失败时查看 stderr；配置读取失败还可查看 stderr 指出的独立错误日志。

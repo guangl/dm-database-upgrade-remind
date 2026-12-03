@@ -18,8 +18,10 @@ from catalogs import manage
 
 
 CATALOGS = Path(__file__).resolve().parents[1] / "catalogs"
-LOW = "V8.1.4.80-Build(2025.07.28-285229)ENT Pack24"
-HIGH = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6"
+LOW = "8.1.4.80"
+HIGH = "8.1.4.116"
+OLD_LOW = "V8.1.4.80-Build(2025.07.28-285229)ENT Pack24"
+OLD_HIGH = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6"
 
 
 class CatalogTest(unittest.TestCase):
@@ -57,7 +59,13 @@ class CatalogTest(unittest.TestCase):
                 db.execute(changed, [HIGH, LOW]).fetchall()[0],
                 ("CAST_DIGIT_MODE", "0", "1"),
             )
+            for aliases in ([OLD_LOW, OLD_HIGH], [OLD_LOW.replace("Pack24", "Pack1"), HIGH],
+                            ["v08.01.04.080", OLD_HIGH.split()[0]]):
+                self.assertEqual(db.execute(changed, aliases).fetchall(),
+                                 db.execute(changed, [LOW, HIGH]).fetchall())
             for versions in (
+                [LOW, OLD_LOW],
+                [LOW, HIGH + "-invalid"],
                 [LOW, "unknown-build"],
                 ["unknown-build", HIGH],
                 [LOW, LOW],
@@ -77,6 +85,7 @@ class CatalogTest(unittest.TestCase):
                 "no_versions",
                 "blank_field",
                 "duplicate_version",
+                "invalid_baseline",
                 "unsafe_path",
                 "invalid_digest",
                 "missing_snapshot",
@@ -93,7 +102,7 @@ class CatalogTest(unittest.TestCase):
                     }.get(invalid, b"NAME,DEFAULT_VALUE\nP,1\n")
                     snapshot.write_bytes(data)
                     row = [
-                        "build",
+                        "8.1.4.99",
                         "id",
                         "platform",
                         "source",
@@ -102,6 +111,8 @@ class CatalogTest(unittest.TestCase):
                         "build.csv",
                         hashlib.sha256(data).hexdigest(),
                     ]
+                    if invalid == "invalid_baseline":
+                        row[0] = "8.1.4.099"
                     if invalid == "unsafe_path":
                         row[6] = "../build.csv"
                     if invalid == "invalid_digest":
@@ -152,7 +163,7 @@ class CatalogTest(unittest.TestCase):
             with manifest.open(newline="", encoding="utf-8") as f:
                 template = next(csv.DictReader(f))
             template.update(
-                version="test-build",
+                version="8.1.4.99",
                 build_id="test-build-id",
                 snapshot=source.name,
                 snapshot_sha256=sha,
@@ -167,13 +178,13 @@ class CatalogTest(unittest.TestCase):
             db_file = root / "versions.duckdb"
             with duckdb.connect(str(db_file)) as db:
                 rows = db.execute(
-                    "SELECT parameter_name, default_value FROM parameter_defaults WHERE version = 'test-build' ORDER BY 1"
+                    "SELECT parameter_name, default_value FROM parameter_defaults WHERE version = '8.1.4.99' ORDER BY 1"
                 ).fetchall()
                 self.assertEqual(
                     rows, [("CAST_DIGIT_MODE", "0007"), ("TEST_ONLY", None)]
                 )
                 db.execute(
-                    "UPDATE parameter_defaults SET default_value = 'drift' WHERE version = 'test-build' AND parameter_name = 'CAST_DIGIT_MODE'"
+                    "UPDATE parameter_defaults SET default_value = 'drift' WHERE version = '8.1.4.99' AND parameter_name = 'CAST_DIGIT_MODE'"
                 )
             self.assertNotEqual(run("check"), 0)
 
