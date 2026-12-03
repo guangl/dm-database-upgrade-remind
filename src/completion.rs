@@ -1,14 +1,12 @@
-use crate::{Args, Failure, manager, output, releases};
-use clap::CommandFactory;
+use crate::{Failure, cli, manager, output, releases};
 use clap_complete::engine::{CompletionCandidate, complete};
 use std::ffi::{OsStr, OsString};
 
 pub fn builds(prefix: &OsStr) -> Vec<CompletionCandidate> {
-    let Ok(known) = manager::plugin_data_dir().and_then(|dir| releases::list(&dir, false)) else {
+    let Ok(known) = manager::plugin_data_dir().and_then(|dir| releases::known_numbers(&dir)) else {
         return Vec::new();
     };
     known
-        .lines()
         .filter(|s| s.as_bytes().starts_with(prefix.as_encoded_bytes()))
         .map(CompletionCandidate::new)
         .collect()
@@ -31,7 +29,7 @@ pub fn respond(mut words: Vec<OsString>) -> Result<(), Failure> {
     words.insert(0, "dm-database-upgrade-remind".into());
     let index = words.len() - 1;
     let cwd = std::env::current_dir().map_err(|e| crate::diagnostic::io_error(&e))?;
-    let values = complete(&mut Args::command(), words, index, Some(&cwd))
+    let values = complete(&mut cli::command(), words, index, Some(&cwd))
         .map_err(|e| crate::diagnostic::io_error(&e))?;
     let mut lines = String::new();
     for candidate in values {
@@ -43,5 +41,5 @@ pub fn respond(mut words: Vec<OsString>) -> Result<(), Failure> {
             lines.push('\n');
         }
     }
-    output::write_report(None, &lines)
+    output::stdout(&lines)
 }

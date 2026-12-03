@@ -968,6 +968,33 @@ fn source_counts_gate_import_and_upgrade_existing_unverified_snapshots() {
 }
 
 #[test]
+fn retries_verified_import_after_the_counts_file_could_not_be_written() {
+    let f = Fixture::new();
+    let build = "V8.1.4.120-Build(2026.10.12-99)ENT";
+    let data = f.0.join("data");
+    let snapshots = data.join("defaults");
+    let counts = snapshots.join(format!("{build}.counts"));
+    let snapshot = snapshots.join(format!("{build}.csv"));
+    fs::create_dir_all(&counts).unwrap();
+    f.write("input.csv", "NAME,DEFAULT_VALUE\nA,1\nB,\n");
+    let import = || {
+        f.command()
+            .env("DM_PLUGIN_DATA_DIR", &data)
+            .args(["import", build, "input.csv", "--source-counts", "2,2,1"])
+            .output()
+            .unwrap()
+    };
+
+    fails(import(), &counts.display().to_string());
+    let saved = fs::read(&snapshot).unwrap();
+    fs::remove_dir(&counts).unwrap();
+    let receipt = success(import());
+    assert!(receipt.contains("已有相同清单") && receipt.contains("已核对采集统计"));
+    assert_eq!(fs::read(snapshot).unwrap(), saved);
+    assert_eq!(fs::read_to_string(counts).unwrap(), "2,2,1\n");
+}
+
+#[test]
 fn malformed_source_build_with_instance_preserves_previous_report() {
     let f = Fixture::new();
     let (_, high) = listed_versions(&f);

@@ -134,26 +134,30 @@ pub fn check_paths(
     Ok(())
 }
 
-fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+pub fn file_path(path: Option<&Path>) -> Option<&Path> {
+    path.filter(|p| !crate::config::is_stream(p))
+}
+
+enum WriteMode {
+    Replace,
+    CreateNew,
+}
+
+fn write_atomic(path: &Path, text: &str, mode: WriteMode) -> io::Result<()> {
     let destination = FilePath::resolve(path)?;
     let mut file = NamedTempFile::new_in(destination.path.parent().unwrap())?;
     file.write_all(text.as_bytes())?;
     file.flush()?;
     file.as_file().sync_all()?;
-    file.persist(destination.path)?;
+    match mode {
+        WriteMode::Replace => file.persist(destination.path)?,
+        WriteMode::CreateNew => file.persist_noclobber(destination.path)?,
+    };
     Ok(())
 }
 
 pub fn create_checklist(path: &Path, text: &str) -> Result<(), String> {
-    let write = || -> io::Result<()> {
-        let destination = FilePath::resolve(path)?;
-        let mut file = NamedTempFile::new_in(destination.path.parent().unwrap())?;
-        file.write_all(text.as_bytes())?;
-        file.as_file().sync_all()?;
-        file.persist_noclobber(destination.path)?;
-        Ok(())
-    };
-    write().map_err(|e| {
+    write_atomic(path, text, WriteMode::CreateNew).map_err(|e| {
         format!(
             "创建验收清单 {} 失败：{}",
             path.display(),
@@ -162,22 +166,24 @@ pub fn create_checklist(path: &Path, text: &str) -> Result<(), String> {
     })
 }
 
+pub fn stdout(text: &str) -> Result<(), crate::Failure> {
+    let mut stdout = io::stdout().lock();
+    stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.flush())
+        .map_err(crate::Failure::stdout)
+}
+
 pub fn write_report(path: Option<&Path>, text: &str) -> Result<(), crate::Failure> {
     match path {
-        Some(path) => write_atomic(path, text).map_err(|err| {
+        Some(path) => write_atomic(path, text, WriteMode::Replace).map_err(|err| {
             crate::Failure::Runtime(format!(
                 "写入 {} 输出失败：{}",
                 path.display(),
                 crate::diagnostic::io_error(&err)
             ))
         }),
-        None => {
-            let mut stdout = io::stdout().lock();
-            stdout
-                .write_all(text.as_bytes())
-                .and_then(|()| stdout.flush())
-                .map_err(crate::Failure::stdout)
-        }
+        None => stdout(text),
     }
 }
 
@@ -194,6 +200,19 @@ mod tests {
             write_report(Some(&path), text).unwrap();
             assert_eq!(fs::read_to_string(&path).unwrap(), text);
         }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn checklist_keeps_a_file_created_after_path_validation() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("plan.toml");
+        check_paths(None, None, None, None, Some(&path)).unwrap();
+        fs::write(&path, "DBA decisions").unwrap();
+
+        let error = create_checklist(&path, "new template").unwrap_err();
+        assert!(error.contains(&format!("创建验收清单 {} 失败", path.display())));
+        assert_eq!(fs::read_to_string(path).unwrap(), "DBA decisions");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 

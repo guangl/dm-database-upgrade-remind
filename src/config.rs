@@ -231,7 +231,7 @@ mod tests {
         let low = sample.low_version.unwrap();
         let high = sample.high_version.unwrap();
         assert_ne!(low, high);
-        assert!(crate::catalog::find(&low).is_ok());
-        assert!(crate::catalog::find(&high).is_ok());
+        assert!(crate::catalog::find(&low).is_some());
+        assert!(crate::catalog::find(&high).is_some());
     }
 }

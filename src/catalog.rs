@@ -12,11 +12,8 @@ pub struct Catalog {
 
 pub const CATALOGS: &[Catalog] = include!(concat!(env!("OUT_DIR"), "/registry.rs"));
 
-pub fn find(number: &str) -> Result<&'static Catalog, String> {
-    CATALOGS
-        .iter()
-        .find(|entry| entry.number == number)
-        .ok_or_else(|| format!("未收录版本 {number}。可用 --list-versions 查看内置版本号"))
+pub fn find(number: &str) -> Option<&'static Catalog> {
+    CATALOGS.iter().find(|entry| entry.number == number)
 }
 
 #[cfg(test)]

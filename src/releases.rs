@@ -93,7 +93,8 @@ fn read_history(dir: &Path) -> io::Result<String> {
     }
 }
 
-fn known(history: &str, imported: &[String]) -> Result<BTreeMap<Build, String>, String> {
+fn known(dir: &Path, history: &str) -> Result<BTreeMap<Build, String>, String> {
+    let imported = crate::defaults::local_numbers(dir)?;
     let mut known = BTreeMap::new();
     for number in crate::catalog::CATALOGS
         .iter()
@@ -115,7 +116,11 @@ fn read_known(dir: &Path) -> Result<BTreeMap<Build, String>, String> {
             crate::diagnostic::io_error(&e)
         )
     })?;
-    known(&history, &crate::defaults::local_numbers(dir)?)
+    known(dir, &history)
+}
+
+pub fn known_numbers(dir: &Path) -> Result<impl Iterator<Item = String> + use<>, String> {
+    Ok(read_known(dir)?.into_values())
 }
 
 pub fn resolve_pair(low: &str, high: &str) -> Result<(Build, Build), crate::Failure> {
@@ -163,25 +168,17 @@ pub fn list(dir: &Path, details: bool) -> Result<String, String> {
         if details {
             use crate::defaults::{self, Snapshot};
             use std::fmt::Write;
-            if let Ok(c) = crate::catalog::find(&build.number()) {
-                write!(
-                    list,
-                    "\t内置清单\t{}\t{}\t{}\t可比较",
-                    c.defaults.len(),
-                    c.platform,
-                    defaults::CHECKED
-                )
-                .unwrap();
-            } else if let Some(Snapshot::Local(_, rows, verified)) = defaults::local(dir, &build)? {
-                write!(
-                    list,
-                    "\t已导入\t{}\t—\t{}\t可比较",
-                    rows.len(),
-                    if verified {
-                        defaults::CHECKED
-                    } else {
-                        defaults::UNVERIFIED
+            if let Some(snapshot) = defaults::find(&build, Some(dir))? {
+                let (kind, count, platform) = match &snapshot {
+                    Snapshot::Builtin(catalog) => {
+                        ("内置清单", catalog.defaults.len(), catalog.platform)
                     }
+                    Snapshot::Local(_, rows, _) => ("已导入", rows.len(), "—"),
+                };
+                write!(
+                    list,
+                    "\t{kind}\t{count}\t{platform}\t{}\t可比较",
+                    defaults::verification_label(snapshot.verified())
                 )
                 .unwrap();
             } else {
@@ -217,8 +214,7 @@ pub fn record(dir: &Path, build: Build, number: &str) -> Result<String, String> 
         .map_err(failure)?;
     lock.lock().map_err(failure)?;
     let history = read_history(dir).map_err(failure)?;
-    let imported = crate::defaults::local_numbers(dir)?;
-    let known = known(&history, &imported)?;
+    let known = known(dir, &history)?;
     if let Some(existing) = known.get(&build) {
         return Ok(format!("已知构建（重复）：{existing}\n"));
     }
