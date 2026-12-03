@@ -32,9 +32,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    content = render()
-    if args.check:
-        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != content:
-            parser.exit(1, "Regenerate docs/assets/catalog.js with scripts/build_web_catalog.py\n")
-    else:
-        OUTPUT.write_text(content, encoding="utf-8")
+    try:
+        content = render()
+        if args.check:
+            if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != content:
+                parser.exit(1, "Regenerate docs/assets/catalog.js with scripts/build_web_catalog.py\n")
+        else:
+            OUTPUT.write_text(content, encoding="utf-8")
+    except OSError as exc:
+        if __package__:
+            from .collect_defaults import failure_message
+        else:
+            from collect_defaults import failure_message
+        parser.exit(1, failure_message("生成或校验网页清单失败", exc))

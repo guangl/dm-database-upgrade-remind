@@ -14,6 +14,53 @@ import sys
 import tempfile
 
 
+def describe_os_error(error):
+    # Windows Python may expose a Win32 error or only a C runtime errno.
+    winerror = getattr(error, "winerror", None)
+    if winerror is not None:
+        column, number = "win32", winerror
+    elif sys.platform == "darwin":
+        column, number = "macos", error.errno
+    elif sys.platform == "win32":
+        # Resolve CRT names symbolically. Their numbers can differ from Linux.
+        import errno
+        crt_codes = {"ENOENT": 2, "EIO": 5, "EACCES": 13, "EPERM": 1,
+                     "ENOSPC": 28, "EROFS": 30, "EEXIST": 17, "ENOTDIR": 20,
+                     "EISDIR": 21, "EMFILE": 24, "EFBIG": 27, "EPIPE": 32}
+        column, number = "linux", crt_codes.get(errno.errorcode.get(error.errno))
+    elif sys.platform.startswith("linux"):
+        column, number = "linux", error.errno
+    else:
+        column, number = "linux", None
+    try:
+        with Path(__file__).with_name("io-errors.tsv").open(encoding="utf-8") as source:
+            for row in csv.DictReader(source, delimiter="\t"):
+                if str(number) in row[column].split(","):
+                    return f"[{row['code']}] {row['description']}。{row['action']} 原因：{error}"
+    except (OSError, UnicodeError, KeyError, csv.Error):
+        pass  # A copied standalone collector still reports the original error.
+    return f"[DMR-IO-999] 系统操作失败。请保留原始错误号排查。原因：{error}"
+
+
+def failure_message(operation, error):
+    reason = describe_os_error(error) if isinstance(error, OSError) else str(error)
+    message = f"{operation}：{reason}"
+    try:
+        root = Path(os.environ.get("XDG_STATE_HOME", ""))
+        if not root.is_absolute():
+            root = Path.home() / ".local" / "state"
+        directory = root / "dm-upgrade-remind" / "logs"
+        directory.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="error-",
+                                         suffix=".log", dir=directory, delete=False) as log:
+            stamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            line = "".join(ch if ch.isprintable() else ascii(ch)[1:-1] for ch in message)
+            log.write(f"{stamp} ERROR {line}\n")
+        return f"{message}\n错误日志：{log.name}\n"
+    except (OSError, RuntimeError) as log_error:
+        return f"{message}\n无法保存错误日志：{log_error}\n"
+
+
 def server_build(server_version, build_version, id_code, dminit=None):
     """Resolve all components from server evidence and verify shared identity fields."""
     major = re.search(r"\bV([0-9]+)\b", server_version or "", re.I)
@@ -111,14 +158,14 @@ def main():
     try:
         import dmPython
     except ImportError as error:
-        parser.exit(1, f"请先安装可用的达梦 dmPython 驱动：{error}\n")
+        parser.exit(1, failure_message("请先安装可用的达梦 dmPython 驱动", error))
     try:
         with closing(dmPython.connect(server=args.host, port=args.port, user=args.user,
                                       local_code=dmPython.PG_UTF8, password=getpass.getpass("数据库密码："))) as conn:
             with closing(conn.cursor()) as cursor:
                 version, count = collect(cursor, destination, args.dminit, instance=args.instance)
     except (dmPython.Error, OSError, ValueError, subprocess.SubprocessError, EOFError) as error:
-        parser.exit(1, f"采集失败：{error}\n")
+        parser.exit(1, failure_message("采集失败", error))
     kind = "实例参数" if args.instance else "默认参数"
     print(f"已采集 {version}，{count} 项{kind}：{destination}")
 

@@ -30,9 +30,9 @@ pub fn respond(mut words: Vec<OsString>) -> Result<(), Failure> {
     }
     words.insert(0, "upgrade-remind".into());
     let index = words.len() - 1;
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let values =
-        complete(&mut Args::command(), words, index, Some(&cwd)).map_err(|e| e.to_string())?;
+    let cwd = std::env::current_dir().map_err(|e| crate::diagnostic::io_error(&e))?;
+    let values = complete(&mut Args::command(), words, index, Some(&cwd))
+        .map_err(|e| crate::diagnostic::io_error(&e))?;
     let mut lines = String::new();
     for candidate in values {
         if let Some(value) = candidate.get_value().to_str()

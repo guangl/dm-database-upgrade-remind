@@ -22,7 +22,7 @@ pub fn bundle_line(input: &mut impl BufRead) -> Result<String, String> {
     let mut line = String::new();
     input
         .read_line(&mut line)
-        .map_err(|e| format!("读取采集文件失败：{e}"))?;
+        .map_err(|e| format!("读取采集文件失败：{}", crate::diagnostic::io_error(&e)))?;
     Ok(line.trim_end_matches(['\n', '\r']).to_owned())
 }
 
@@ -127,14 +127,14 @@ pub fn instance(mut reader: impl Read) -> Result<Instance, String> {
         .by_ref()
         .take(3)
         .read_to_end(&mut prefix)
-        .map_err(|err| err.to_string())?;
+        .map_err(|err| crate::diagnostic::io_error(&err))?;
     let prefix = prefix.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&prefix);
     let mut csv = csv::Reader::from_reader(CheckedReader {
         reader: prefix.chain(reader),
         field: Field::Start,
         offset: 0,
     });
-    let headers = csv.headers().map_err(|err| err.to_string())?;
+    let headers = csv.headers().map_err(crate::diagnostic::csv_error)?;
     let mut seen = HashSet::new();
     let mut name_index = None;
     let mut columns = Vec::new();
@@ -165,7 +165,7 @@ pub fn instance(mut reader: impl Read) -> Result<Instance, String> {
     let mut record_number = 0;
     while csv
         .read_record(&mut record)
-        .map_err(|err| err.to_string())?
+        .map_err(crate::diagnostic::csv_error)?
     {
         record_number += 1;
         let name = record[name_index].trim().to_ascii_uppercase();

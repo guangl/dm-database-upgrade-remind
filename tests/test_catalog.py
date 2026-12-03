@@ -3,6 +3,7 @@
 import csv
 import contextlib
 import io
+import os
 import hashlib
 from pathlib import Path
 import shutil
@@ -22,6 +23,17 @@ HIGH = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6"
 
 
 class CatalogTest(unittest.TestCase):
+    def test_missing_schema_logs_the_native_error(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(manage, "ROOT", Path(tmp)), \
+                patch.dict(os.environ, XDG_STATE_HOME=tmp), patch.object(sys, "argv", ["manage.py", "check"]):
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as stopped:
+                manage.main()
+            self.assertEqual(stopped.exception.code, 1)
+            message, path = stderr.getvalue().strip().split("\n错误日志：")
+            self.assertIn("[DMR-IO-006]", message)
+            self.assertIn(message, Path(path).read_text(encoding="utf-8"))
+
     def test_shipped_comparison(self):
         with duckdb.connect(str(CATALOGS / "versions.duckdb"), read_only=True) as db:
             query = "FROM compare_versions(?, ?)"

@@ -1351,3 +1351,83 @@ fn preflight_and_postupgrade_acceptance_follow_recorded_decisions() {
     save(&plan);
     fails(f.run(&verify), "格式版本");
 }
+
+#[test]
+fn native_errors_keep_their_code_in_stderr_and_the_error_log() {
+    let f = Fixture::new();
+    let output = f.run(&[
+        "compare",
+        "--from",
+        "missing.dmbundle",
+        "--to",
+        "8.1.4.116",
+        "--log-file",
+        "review.log",
+    ]);
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr.contains("[DMR-IO-006]") && stderr.contains("os error 2"));
+    assert!(
+        fs::read_to_string(f.0.join("review.log"))
+            .unwrap()
+            .contains(stderr.trim_end())
+    );
+
+    let output = f
+        .command()
+        .env("XDG_STATE_HOME", f.0.join("state"))
+        .args(["import", "--bundle", "missing.dmbundle"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let (message, path) = stderr.trim_end().split_once("\n错误日志：").unwrap();
+    let log = fs::read_to_string(path).unwrap();
+    assert!(message.contains("[DMR-IO-006]") && log.contains(message));
+
+    f.write("blocked-state", "existing");
+    let output = f
+        .command()
+        .env("XDG_STATE_HOME", f.0.join("blocked-state"))
+        .args(["import", "--bundle", "missing.dmbundle"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr.contains("[DMR-IO-006]") && stderr.contains("无法保存错误日志"));
+}
+
+#[test]
+fn early_io_failures_are_available_without_an_open_review_log() {
+    let f = Fixture::new();
+    f.write("file", "existing input");
+    for (args, code) in [
+        (vec!["--config", "missing.toml"], "[DMR-IO-006]"),
+        (
+            vec!["verify", "--checklist", "missing.toml", "--from", "after"],
+            "[DMR-IO-006]",
+        ),
+        (vec!["--install-data"], "安装"),
+    ] {
+        let result = f
+            .command()
+            .env("XDG_STATE_HOME", f.0.join("state"))
+            .env("DM_PLUGIN_DATA_DIR", f.0.join("file").join("data"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        let (message, path) = stderr.trim_end().split_once("\n错误日志：").unwrap();
+        assert!(message.contains(code) && message.contains("[DMR-IO-"));
+        assert!(
+            fs::read_to_string(path)
+                .unwrap()
+                .contains(&message.replace('\\', "\\\\"))
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(f.0.join("file")).unwrap(),
+        "existing input"
+    );
+}

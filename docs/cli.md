@@ -226,6 +226,8 @@ TOML 顶层支持上表中的七个字段，取值均为字符串。命令行逐
 
 要将配置作为当前目录的默认值，可在该目录放置 `dm-upgrade-remind.toml`。用户级配置可放入 `~/.config/dm-cli/@guangl/upgrade-remind/config.toml`，支持 `XDG_CONFIG_HOME` 及 `DAMENG_CLI_HOME`。示例中提供的两个版本号可直接运行。[完整配置示例](../config.example.toml)
 
+系统 I/O 故障会显示项目码、原生错误号和处理建议，例如 `DMR-IO-002` 表示目标卷空间不足。运行错误会写入已打开的评审日志，或在 stderr 提示独立错误日志的路径。逐条报错的触发条件和处理方法见[报错与排障手册](troubleshooting.md)。
+
 | 退出码 | 含义 |
 | --- | --- |
 | `0` | 评审或独立命令成功。报告中发现差异也返回 `0`。 |

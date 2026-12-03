@@ -132,7 +132,11 @@ fn checked_counts(path: &Path, actual: Counts) -> Result<bool, String> {
             Ok(true)
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(format!("读取 {} 失败：{e}", counts_path.display())),
+        Err(e) => Err(format!(
+            "读取 {} 失败：{}",
+            counts_path.display(),
+            crate::diagnostic::io_error(&e)
+        )),
     }
 }
 
@@ -184,13 +188,23 @@ pub fn local(dir: &Path, build: &releases::Build) -> Result<Option<Snapshot>, St
             Ok(Some(Snapshot::Local(path, rows, verified)))
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("读取 {} 失败：{e}", path.display())),
+        Err(e) => Err(format!(
+            "读取 {} 失败：{}",
+            path.display(),
+            crate::diagnostic::io_error(&e)
+        )),
     }
 }
 
 pub fn local_numbers(dir: &Path) -> Result<Vec<String>, String> {
     let dir = dir.join("defaults");
-    let fail = |e: io::Error| format!("读取 {} 失败：{e}", dir.display());
+    let fail = |e: io::Error| {
+        format!(
+            "读取 {} 失败：{}",
+            dir.display(),
+            crate::diagnostic::io_error(&e)
+        )
+    };
     let files = match fs::read_dir(&dir) {
         Ok(files) => files,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -244,7 +258,13 @@ fn store(build: &releases::Build, rows: Rows, expected: Option<Counts>) -> Resul
     let dir = manager::plugin_data_dir()?;
     let dest = path(&dir, build);
     let parent = dest.parent().expect("defaults directory");
-    let fail = |e: io::Error| format!("写入 {} 失败：{e}", dest.display());
+    let fail = |e: io::Error| {
+        format!(
+            "写入 {} 失败：{}",
+            dest.display(),
+            crate::diagnostic::io_error(&e)
+        )
+    };
     fs::create_dir_all(parent).map_err(fail)?;
     let mut file = NamedTempFile::new_in(parent).map_err(fail)?;
     {
@@ -255,13 +275,15 @@ fn store(build: &releases::Build, rows: Rows, expected: Option<Counts>) -> Resul
         if explicit_nulls {
             header.push("IS_NULL");
         }
-        csv.write_record(header).map_err(|e| e.to_string())?;
+        csv.write_record(header)
+            .map_err(crate::diagnostic::csv_error)?;
         for (name, value) in &rows {
             let mut row = vec![name.as_str(), value.as_deref().unwrap_or("")];
             if explicit_nulls {
                 row.push(if value.is_none() { "1" } else { "0" });
             }
-            csv.write_record(row).map_err(|e| e.to_string())?;
+            csv.write_record(row)
+                .map_err(crate::diagnostic::csv_error)?;
         }
         csv.flush().map_err(fail)?;
     }

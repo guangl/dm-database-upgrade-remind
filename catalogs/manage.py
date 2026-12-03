@@ -8,8 +8,15 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import sys
 
 import duckdb
+
+if __package__:
+    from scripts.collect_defaults import failure_message
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from collect_defaults import failure_message
 
 
 ROOT = Path(__file__).resolve().parent
@@ -150,7 +157,9 @@ def main():
         versions, defaults = load_sources()
         action = rebuild if args.command == "rebuild" else check
         action(DATABASE, schema, versions, defaults)
-    except (OSError, ValueError, csv.Error, duckdb.Error) as exc:
+    except OSError as exc:
+        parser.exit(1, failure_message(f"catalog {args.command} failed", exc))
+    except (ValueError, csv.Error, duckdb.Error) as exc:
         parser.exit(1, f"catalog {args.command} failed: {exc}\n")
     print(
         f"{args.command} OK: {len(versions)} versions, {len(defaults)} parameter defaults"

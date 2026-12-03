@@ -17,7 +17,7 @@ fn explicit_home() -> Result<Option<PathBuf>, String> {
     }
 }
 
-fn xdg_root(name: &str, fallback: &str) -> Option<PathBuf> {
+pub(crate) fn xdg_root(name: &str, fallback: &str) -> Option<PathBuf> {
     let absolute = |key| {
         env::var_os(key)
             .map(PathBuf::from)
@@ -35,7 +35,11 @@ fn exists(path: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
-        Err(err) => Err(format!("无法检查 {}：{err}", path.display())),
+        Err(err) => Err(format!(
+            "无法检查 {}：{}",
+            path.display(),
+            crate::diagnostic::io_error(&err)
+        )),
     }
 }
 
@@ -99,13 +103,16 @@ fn data_root() -> Result<PathBuf, String> {
         )),
         Err(err) if err.kind() == ErrorKind::NotFound => {
             if let Some(root) = explicit_home()? {
-                return std::path::absolute(root).map_err(|err| err.to_string());
+                return std::path::absolute(root).map_err(|err| crate::diagnostic::io_error(&err));
             }
             xdg_root("XDG_DATA_HOME", ".local/share")
                 .map(|root| root.join("dm-cli/data"))
                 .ok_or_else(|| "找不到数据目录，请设置 DAMENG_CLI_HOME 或 XDG_DATA_HOME".into())
         }
-        Err(err) => Err(format!("无法启动 dm-cli：{err}")),
+        Err(err) => Err(format!(
+            "无法启动 dm-cli：{}",
+            crate::diagnostic::io_error(&err)
+        )),
     }
 }
 
@@ -160,6 +167,12 @@ pub fn plugin_data_dir() -> Result<PathBuf, String> {
 
 pub fn install_data() -> Result<PathBuf, String> {
     let path = plugin_data_dir()?.join("versions.duckdb");
-    publish(&path).map_err(|err| format!("安装 {} 失败：{err}", path.display()))?;
+    publish(&path).map_err(|err| {
+        format!(
+            "安装 {} 失败：{}",
+            path.display(),
+            crate::diagnostic::io_error(&err)
+        )
+    })?;
     Ok(path)
 }

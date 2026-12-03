@@ -3,6 +3,7 @@ mod checklist;
 mod completion;
 mod config;
 mod defaults;
+mod diagnostic;
 mod html;
 mod input;
 mod logging;
@@ -44,18 +45,40 @@ impl Failure {
         if cfg!(unix) && err.kind() == io::ErrorKind::BrokenPipe {
             Self::BrokenPipe
         } else {
-            Self::Runtime(format!("输出失败：{err}"))
+            Self::Runtime(format!("输出失败：{}", crate::diagnostic::io_error(&err)))
         }
     }
 
-    fn exit(self) -> ExitCode {
-        let (code, message) = match self {
+    fn exit(self, logger: Option<&mut logging::Logger>) -> ExitCode {
+        let (code, mut message) = match self {
             Self::Usage(message) => (2, message),
             Self::Runtime(message) => (1, message),
             Self::Incomplete => return ExitCode::from(3),
             Self::BrokenPipe => return ExitCode::from(141),
         };
-        let _ = writeln!(io::stderr().lock(), "{message}");
+        let mut stderr = io::stderr().lock();
+        let _ = writeln!(stderr, "{message}");
+        if let Some(logger) = logger {
+            match logger.error(&message) {
+                Ok(()) => return ExitCode::from(code),
+                Err(reason) if reason != message => {
+                    let _ = writeln!(stderr, "{reason}");
+                    message.push('\n');
+                    message.push_str(&reason);
+                }
+                Err(_) => {}
+            }
+        } else if code == 2 {
+            return ExitCode::from(code);
+        }
+        match logging::save_failure(&message) {
+            Ok(path) => {
+                let _ = writeln!(stderr, "错误日志：{}", path.display());
+            }
+            Err(reason) => {
+                let _ = writeln!(stderr, "无法保存错误日志：{reason}");
+            }
+        }
         ExitCode::from(code)
     }
 }
@@ -160,7 +183,13 @@ fn read_source<T>(
         return parse(Box::new(io::stdin().lock()))
             .map_err(|err| format!("读取标准输入失败：{err}"));
     }
-    let file = File::open(path).map_err(|err| format!("无法打开 {}：{err}", path.display()))?;
+    let file = File::open(path).map_err(|err| {
+        format!(
+            "无法打开 {}：{}",
+            path.display(),
+            crate::diagnostic::io_error(&err)
+        )
+    })?;
     parse(Box::new(file)).map_err(|err| format!("读取 {} 失败：{err}", path.display()))
 }
 
@@ -320,7 +349,7 @@ fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(
         .map_err(Failure::from)
 }
 
-fn run(args: Args) -> Result<(), Failure> {
+fn run(args: Args, error_log: &mut Option<logging::Logger>) -> Result<(), Failure> {
     if let Some(shell) = args.completions {
         let script = match shell {
             Shell::Bash => include_str!("../completions/dm-upgrade-remind.bash"),
@@ -384,10 +413,13 @@ fn run(args: Args) -> Result<(), Failure> {
             let input: Box<dyn io::Read> = if config::is_stream(path) {
                 Box::new(io::stdin().lock())
             } else {
-                Box::new(
-                    File::open(path)
-                        .map_err(|err| format!("无法打开 {}：{err}", path.display()))?,
-                )
+                Box::new(File::open(path).map_err(|err| {
+                    format!(
+                        "无法打开 {}：{}",
+                        path.display(),
+                        crate::diagnostic::io_error(&err)
+                    )
+                })?)
             };
             let message = if let Some(build) = build {
                 defaults::import(&build, input, source_counts)?
@@ -403,8 +435,13 @@ fn run(args: Args) -> Result<(), Failure> {
         }) => {
             let destination = output.as_deref().filter(|p| !config::is_stream(p));
             output::check_paths(Some(&checklist), Some(&from), destination, None, None)?;
-            let plan_text = std::fs::read_to_string(&checklist)
-                .map_err(|e| format!("读取清单 {} 失败：{e}", checklist.display()))?;
+            let plan_text = std::fs::read_to_string(&checklist).map_err(|e| {
+                format!(
+                    "读取清单 {} 失败：{}",
+                    checklist.display(),
+                    crate::diagnostic::io_error(&e)
+                )
+            })?;
             let plan: checklist::Checklist =
                 toml::from_str(&plan_text).map_err(|e| format!("验收清单格式错误：{e}"))?;
             let (build, data) = read_source(&from, input::instance_bundle)?;
@@ -466,15 +503,11 @@ fn run(args: Args) -> Result<(), Failure> {
         }
     }
     let mut logger = logging::Logger::open(settings.log_level, settings.log_file.as_deref())?;
-    let result = review(&settings, &mut logger);
-    if let Err(Failure::Runtime(error) | Failure::Usage(error)) = &result
-        && settings.log_file.is_some()
-    {
-        logger
-            .error(error)
-            .map_err(|log_error| format!("{error}（{log_error}）"))?;
+    if settings.log_file.is_some() {
+        review(&settings, error_log.insert(logger))
+    } else {
+        review(&settings, &mut logger)
     }
-    result
 }
 
 pub fn cli(binary: &'static str) -> ExitCode {
@@ -482,7 +515,7 @@ pub fn cli(binary: &'static str) -> ExitCode {
     if words.next().as_deref() == Some(std::ffi::OsStr::new("__complete")) {
         return match completion::respond(words.collect()) {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => error.exit(),
+            Err(error) => error.exit(None),
         };
     }
     let parsed = Args::command()
@@ -496,13 +529,14 @@ pub fn cli(binary: &'static str) -> ExitCode {
             if let Err(err) = message.print()
                 && !message.use_stderr()
             {
-                return Failure::stdout(err).exit();
+                return Failure::stdout(err).exit(None);
             }
             return ExitCode::from(message.exit_code() as u8);
         }
     };
-    match run(args) {
+    let mut error_log = None;
+    match run(args, &mut error_log) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => error.exit(),
+        Err(error) => error.exit(error_log.as_mut()),
     }
 }

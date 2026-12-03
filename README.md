@@ -6,6 +6,7 @@
 
 [项目首页（GitHub Pages）](https://guangl.github.io/dm-upgrade-remind/) · [下载发行包](https://github.com/guangl/dm-upgrade-remind/releases) · [更新日志](CHANGELOG.md)
 
+- [报错与排障手册](docs/troubleshooting.md)按退出码和报错原文列出原因、处理步骤及验收方法。
 - [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、管道用法、Bash/Zsh 补全、退出码和 `dm-cli` 插件管理命令。
 - [GitHub 仓库与发布指南](docs/github.md)包含源码提交流程、CI 检查、标签发布、发行包下载与校验。
 
@@ -157,6 +158,8 @@ cargo run --locked -- --config my-review.toml --output review.md --log-file revi
 | `log_level` | `--log-level` | 可选 `error`、`info`、`debug`。指定日志文件时默认为 `info`，其余情况下默认为 `error` |
 
 `info` 记录评审版本、报告去向和耗时，`debug` 还记录载入的参数和实例记录数量。运行失败时命令返回非零退出码，并在 stderr 显示原因。建议将评审结果写入文件时使用 `--output`，这样输入校验失败时仍能保留上一次报告。报告和日志的父目录须已存在。
+
+系统 I/O 故障会显示项目码、原生错误号和处理建议，例如 `DMR-IO-002` 表示目标卷空间不足。运行错误会写入已打开的评审日志，或在 stderr 提示独立错误日志的路径。
 
 ## 内置清单的来源
 
