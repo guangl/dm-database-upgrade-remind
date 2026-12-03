@@ -2,7 +2,10 @@
 
 这里记录 dm-database-upgrade-remind 的用户可见变更。版本号跟随 Cargo 包，达梦数据库构建号用于标识参数清单。
 
-## 未发布
+## 未发布 · v1.0.0
+
+- 网页保留四类差异筛选，新增「查全部参数」：按完整参数名对照两份清单，区分已知值相同、默认值待核实与两侧均未收录。
+- 网页与 Rust 离线 HTML 报告按同一份出处清单匹配构建专属说明。正式默认参数清单仍为原有两份。
 
 ## [0.1.4](https://github.com/guangl/dm-database-upgrade-remind/releases/tag/v0.1.4) · 2026-12-03
 

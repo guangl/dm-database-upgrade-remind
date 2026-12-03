@@ -1,0 +1,2 @@
+version,build_id,platform,source,package,package_sha256,snapshot,snapshot_sha256
+V9.9.9.9-Build(2099.01.01-999999)TEST,TEST-ONLY,fixture,synthetic test only,test.zip,0000000000000000000000000000000000000000000000000000000000000000,fixture.csv,52d9a88d75e1f34b855c95420facc36fa1e57ed4bb0c206997a841839c35eb60

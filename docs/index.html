@@ -30,6 +30,11 @@
       <noscript>请启用 JavaScript 查看网页对比，或使用下方的离线命令。</noscript>
       <p id="notice" role="status"></p>
       <div id="comparison" hidden>
+        <details id="lookup">
+          <summary>查全部参数</summary>
+          <label class="tools">精确参数名 <input id="lookup-name" type="search" spellcheck="false" placeholder="例如 MEMORY_LEAK_CHECK"></label>
+          <div id="lookup-result" role="status"></div>
+        </details>
         <div class="counts" id="counts" role="group" aria-label="差异类别"></div>
         <div class="tools"><h2 id="group-title">参数差异</h2>
           <input id="query" type="search" aria-label="搜索参数名或含义" placeholder="搜索参数名或含义">

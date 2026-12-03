@@ -65,6 +65,9 @@ footer .bar { font-family: var(--mono); }
 .builds select, .tools input { width: 100%; font: inherit; border: 1px solid var(--line); padding: 8px; border-radius: 5px; color: var(--ink); background: white; }
 .builds select { display: block; margin-top: 4px; font-family: var(--mono); font-size: .94rem; }
 .results { padding-block: 26px; }
+#lookup { margin-bottom: 18px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: white; }
+#lookup summary { cursor: pointer; font-weight: 650; }
+#lookup-result { margin-top: 10px; }
 .counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .counts button { color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 16px; text-align: left; cursor: pointer; font: inherit; }
 .counts button[aria-pressed=true] { background: #e5f4ce; border-color: #577e36; }

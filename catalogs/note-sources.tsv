@@ -1,0 +1,7 @@
+reference	version	source	url
+pack24	V8.1.4.80-Build(2025.07.28-285229)ENT Pack24	8.1.4.80 Pack24 发行包注释	-
+pack6	V8.1.4.116-Build(2025.09.09-292243)ENT Pack6	8.1.4.116 Pack6 发行包注释	-
+both	V8.1.4.80-Build(2025.07.28-285229)ENT Pack24	8.1.4.80 Pack24 发行包注释	-
+both	V8.1.4.116-Build(2025.09.09-292243)ENT Pack6	8.1.4.116 Pack6 发行包注释	-
+storage	*	达梦手册 · DM 物理存储结构	https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html
+init	*	达梦手册 · 初始化参数	https://eco.dameng.com/document/dm/zh-cn/pm/dminit-parameters.html

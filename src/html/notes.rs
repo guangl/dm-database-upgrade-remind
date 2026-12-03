@@ -3,14 +3,17 @@ use crate::input::Instance;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::catalog::{PACK6, PACK24};
 const NOTES: &str = include_str!("../../catalogs/parameter-notes.tsv");
-const STORAGE: &str = "https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html";
-const INIT: &str = "https://eco.dameng.com/document/dm/zh-cn/pm/dminit-parameters.html";
+const SOURCES: &str = include_str!("../../catalogs/note-sources.tsv");
+
+#[derive(Clone, Copy)]
+struct Source {
+    title: &'static str,
+    url: Option<&'static str>,
+}
 
 struct Note<'a> {
-    source: &'static str,
-    url: Option<&'static str>,
+    sources: Vec<Source>,
     text: &'a str,
 }
 
@@ -19,28 +22,32 @@ pub(super) struct Notes<'a>(BTreeMap<&'a str, Vec<Note<'a>>>);
 
 impl<'a> Notes<'a> {
     pub(super) fn new(low: &str, high: &str, instance: Option<&'a Instance>) -> Self {
-        let versions = [low, high];
-        let pack24 = versions.contains(&PACK24);
-        let pack6 = versions.contains(&PACK6);
+        let mut sources = BTreeMap::<_, Vec<Source>>::new();
+        for line in SOURCES.lines().skip(1) {
+            let mut fields = line.splitn(4, '\t');
+            let reference = fields.next().unwrap();
+            let version = fields.next().expect("missing note source version");
+            let title = fields.next().expect("missing note source title");
+            let url = fields.next().expect("missing note source URL");
+            if ["*", low, high].contains(&version) {
+                sources.entry(reference).or_default().push(Source {
+                    title,
+                    url: url.starts_with("https://").then_some(url),
+                });
+            }
+        }
         let mut notes = Self::default();
         for line in NOTES.lines().skip(1) {
             let mut fields = line.splitn(3, '\t');
             let name = fields.next().unwrap();
             let reference = fields.next().expect("missing parameter note reference");
             let text = fields.next().expect("missing parameter description");
-            let (source, url) = match reference {
-                "both" if pack24 && pack6 => ("8.1.4.80 Pack24、8.1.4.116 Pack6 发行包注释", None),
-                "both" | "pack24" if pack24 => ("8.1.4.80 Pack24 发行包注释", None),
-                "both" | "pack6" if pack6 => ("8.1.4.116 Pack6 发行包注释", None),
-                "storage" => ("达梦手册 · DM 物理存储结构", Some(STORAGE)),
-                "init" => ("达梦手册 · 初始化参数", Some(INIT)),
-                _ => continue,
-            };
-            notes
-                .0
-                .entry(name)
-                .or_default()
-                .push(Note { source, url, text });
+            if let Some(citations) = sources.get(reference) {
+                notes.0.entry(name).or_default().push(Note {
+                    sources: citations.clone(),
+                    text,
+                });
+            }
         }
         if let Some(data) = instance
             && let Some(index) = data
@@ -52,8 +59,10 @@ impl<'a> Notes<'a> {
                 let text = row[index].trim();
                 if !text.is_empty() {
                     notes.0.entry(name).or_default().push(Note {
-                        source: "源实例 CSV · DESCRIPTION",
-                        url: None,
+                        sources: vec![Source {
+                            title: "源实例 CSV · DESCRIPTION",
+                            url: None,
+                        }],
                         text,
                     });
                 }
@@ -72,10 +81,17 @@ impl<'a> Notes<'a> {
                     escape(note.text)
                 )
                 .unwrap();
-                if let Some(url) = note.url {
-                    write!(table, "<a href=\"{url}\">{}</a>", note.source).unwrap();
-                } else {
-                    table.push_str(note.source);
+                for (index, source) in note.sources.iter().enumerate() {
+                    if index != 0 {
+                        table.push('、');
+                    }
+                    let title = escape(source.title);
+                    if let Some(url) = source.url {
+                        let href = escape(url).replace('"', "&quot;");
+                        write!(table, "<a href=\"{href}\">{title}</a>").unwrap();
+                    } else {
+                        table.push_str(&title);
+                    }
                 }
                 table.push_str("</small>");
             }
@@ -89,6 +105,7 @@ impl<'a> Notes<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::{PACK6, PACK24};
 
     #[test]
     fn lookup_preserves_build_specific_meanings_and_instance_provenance() {

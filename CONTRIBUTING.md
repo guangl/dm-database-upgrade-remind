@@ -21,6 +21,8 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --all-targets
 ```
 
+网页回归测试使用已安装的 Google Chrome。在 Python 虚拟环境中安装 `playwright==1.56.0` 后，运行 `python tests/test_web_review.py`；测试会离线打开网页，并仅在临时目录中加入第三构建、生成 Rust 报告。
+
 涉及参数库时还需运行快照校验和 SQL 测试，命令见[清单维护步骤](catalogs/README.md#新增达梦构建)。CI 另行检查跨平台测试和覆盖率，详见[仓库与发布指南](docs/github.md)。
 
 参与讨论、评审和协作时请遵守[行为准则](CODE_OF_CONDUCT.md)。
