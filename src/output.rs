@@ -86,7 +86,7 @@ pub fn check_paths(
         .filter(|path| crate::config::is_stream(path))
         .map(|_| same_file::Handle::stdin())
         .transpose()
-        .map_err(|err| format!("无法检查标准输入：{err}"))?;
+        .map_err(|err| format!("无法检查标准输入：{}", crate::diagnostic::io_error(&err)))?;
     let instance = instance.filter(|path| !crate::config::is_stream(path));
     let mut paths = Vec::new();
     for (label, path, writable) in [
@@ -102,22 +102,26 @@ pub fn check_paths(
         if !writable && fs::metadata(path).is_ok_and(|meta| !meta.is_file()) {
             continue;
         }
-        let resolved = FilePath::resolve(path)
-            .map_err(|err| format!("无法使用{label}路径 {}：{err}", path.display()))?;
+        let resolved = FilePath::resolve(path).map_err(|err| {
+            format!(
+                "无法使用{label}路径 {}：{}",
+                path.display(),
+                crate::diagnostic::io_error(&err)
+            )
+        })?;
         if writable {
             if let Some(input) = &stdin
                 && resolved.exists
-                && same_file::Handle::from_path(&resolved.path)
-                    .map_err(|err| format!("无法比较文件路径：{err}"))?
-                    == *input
+                && same_file::Handle::from_path(&resolved.path).map_err(|err| {
+                    format!("无法比较文件路径：{}", crate::diagnostic::io_error(&err))
+                })? == *input
             {
                 return Err(format!("{label}与标准输入路径冲突：{}", path.display()));
             }
             for (other_label, other) in &paths {
-                if resolved
-                    .same_as(other)
-                    .map_err(|err| format!("无法比较文件路径：{err}"))?
-                {
+                if resolved.same_as(other).map_err(|err| {
+                    format!("无法比较文件路径：{}", crate::diagnostic::io_error(&err))
+                })? {
                     return Err(format!(
                         "{label}与{other_label}路径冲突：{}",
                         path.display()
@@ -149,13 +153,23 @@ pub fn create_checklist(path: &Path, text: &str) -> Result<(), String> {
         file.persist_noclobber(destination.path)?;
         Ok(())
     };
-    write().map_err(|e| format!("创建验收清单 {} 失败：{e}", path.display()))
+    write().map_err(|e| {
+        format!(
+            "创建验收清单 {} 失败：{}",
+            path.display(),
+            crate::diagnostic::io_error(&e)
+        )
+    })
 }
 
 pub fn write_report(path: Option<&Path>, text: &str) -> Result<(), crate::Failure> {
     match path {
         Some(path) => write_atomic(path, text).map_err(|err| {
-            crate::Failure::Runtime(format!("写入 {} 输出失败：{err}", path.display()))
+            crate::Failure::Runtime(format!(
+                "写入 {} 输出失败：{}",
+                path.display(),
+                crate::diagnostic::io_error(&err)
+            ))
         }),
         None => {
             let mut stdout = io::stdout().lock();

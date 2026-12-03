@@ -1,6 +1,6 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::{SecondsFormat, Utc};
 
@@ -38,7 +38,13 @@ impl Logger {
                     .create(true)
                     .append(true)
                     .open(path)
-                    .map_err(|err| format!("无法打开日志文件 {}：{err}", path.display()))
+                    .map_err(|err| {
+                        format!(
+                            "无法打开日志文件 {}：{}",
+                            path.display(),
+                            crate::diagnostic::io_error(&err)
+                        )
+                    })
             })
             .transpose()?;
         let default_level = if file.is_some() {
@@ -88,8 +94,30 @@ impl Logger {
             Some(file) => file.write_all(line.as_bytes()),
             None => io::stderr().lock().write_all(line.as_bytes()),
         }
-        .map_err(|err| format!("写入日志失败：{err}"))
+        .map_err(|err| format!("写入日志失败：{}", crate::diagnostic::io_error(&err)))
     }
+}
+
+/// Create an independent incident log so even invalid or conflicting output
+/// paths can be diagnosed without appending to an input or an existing report.
+pub fn save_failure(message: &str) -> Result<PathBuf, String> {
+    let dir = crate::manager::xdg_root("XDG_STATE_HOME", ".local/state")
+        .unwrap_or_else(std::env::temp_dir)
+        .join("dm-upgrade-remind/logs");
+    let fail = |e: io::Error| format!("{}：{}", dir.display(), crate::diagnostic::io_error(&e));
+    std::fs::create_dir_all(&dir).map_err(fail)?;
+    let file = tempfile::Builder::new()
+        .prefix("error-")
+        .suffix(".log")
+        .tempfile_in(&dir)
+        .map_err(fail)?;
+    let (file, path) = file.into_parts();
+    Logger {
+        level: Level::Error,
+        file: Some(file),
+    }
+    .error(message)?;
+    path.keep().map_err(|e| fail(e.error))
 }
 
 #[cfg(test)]

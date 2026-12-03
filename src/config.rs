@@ -35,8 +35,13 @@ pub struct Settings {
 }
 
 fn read_settings(path: &Path) -> Result<Settings, String> {
-    let text = fs::read_to_string(path)
-        .map_err(|err| format!("读取配置 {} 失败：{err}", path.display()))?;
+    let text = fs::read_to_string(path).map_err(|err| {
+        format!(
+            "读取配置 {} 失败：{}",
+            path.display(),
+            crate::diagnostic::io_error(&err)
+        )
+    })?;
     toml::from_str(&text).map_err(|err: toml::de::Error| {
         let line = err
             .span()

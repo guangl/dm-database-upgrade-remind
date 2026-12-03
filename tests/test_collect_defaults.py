@@ -29,6 +29,19 @@ class CollectorTests(unittest.TestCase):
                                 env=dict(os.environ, PYTHONIOENCODING="cp1252"), check=True)
         self.assertIn("实例运行值", result.stdout.decode("utf-8"))
 
+    def test_system_error_keeps_native_cause_and_writes_the_same_diagnosis(self):
+        import errno
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, XDG_STATE_HOME=folder):
+            failure = OSError(errno.ENOSPC, "disk full")
+            message, path = collector.failure_message("采集失败", failure).strip().split("\n错误日志：")
+            self.assertIn("[DMR-IO-002]", message)
+            self.assertIn(str(failure), message)
+            self.assertIn(message, Path(path).read_text(encoding="utf-8"))
+            with patch.dict(os.environ, XDG_STATE_HOME=path):
+                fallback = collector.failure_message("采集失败", failure)
+                self.assertIn(message, fallback)
+                self.assertIn("无法保存错误日志", fallback)
+
     def test_server_identity_and_verified_fallback(self):
         self.assertEqual(collector.server_build(*SERVER), BUILD + " Pack5")
         fields = (*SERVER[:2], SERVER[2].split()[0])

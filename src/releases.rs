@@ -108,8 +108,13 @@ fn known(history: &str, imported: &[String]) -> Result<BTreeMap<Build, String>, 
 }
 
 fn read_known(dir: &Path) -> Result<BTreeMap<Build, String>, String> {
-    let history =
-        read_history(dir).map_err(|e| format!("读取 {} 失败：{e}", dir.join(HISTORY).display()))?;
+    let history = read_history(dir).map_err(|e| {
+        format!(
+            "读取 {} 失败：{}",
+            dir.join(HISTORY).display(),
+            crate::diagnostic::io_error(&e)
+        )
+    })?;
     known(&history, &crate::defaults::local_numbers(dir)?)
 }
 
@@ -194,7 +199,13 @@ pub fn list(dir: &Path, details: bool) -> Result<String, String> {
 }
 
 pub fn record(dir: &Path, build: Build, number: &str) -> Result<String, String> {
-    let failure = |e: io::Error| format!("登记版本失败（{}）：{e}", dir.display());
+    let failure = |e: io::Error| {
+        format!(
+            "登记版本失败（{}）：{}",
+            dir.display(),
+            crate::diagnostic::io_error(&e)
+        )
+    };
     fs::create_dir_all(dir).map_err(failure)?;
     // The lock file keeps its identity when the history is atomically replaced.
     let lock = File::options()
