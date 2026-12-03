@@ -1,4 +1,5 @@
 """Exercise the offline Pages UI in Chrome (pip install playwright)."""
+import os
 import shutil
 import subprocess
 import sys
@@ -54,10 +55,14 @@ class WebReview(unittest.TestCase):
                 self.assertNotIn("测试说明", source.inner_text())
                 self.assertIn("第三构建测试说明", target.inner_text())
                 self.assertNotIn("默认策略", target.inner_text())
+                self.assertNotIn("1 执行检查", row.inner_text())  # non-selected Pack6
                 self.assertEqual(target.get_by_text("第三构建测试出处").get_attribute("href"),
                                  "https://example.invalid/fixture")
+            env = {**os.environ, "DM_PLUGIN_CONFIG_DIR": str(root / "config"),
+                   "DM_PLUGIN_DATA_DIR": str(root / "data"), "XDG_STATE_HOME": str(root / "state")}
             subprocess.run(["cargo", "run", "--locked", "--quiet", "--", "compare", "8.1.4.80",
-                            "9.9.9.9", "-o", "review.html"], cwd=root, check=True)
+                            "9.9.9.9", "-o", "review.html"], cwd=root, env=env, stdin=subprocess.DEVNULL,
+                           check=True)
             page.goto((root / "review.html").as_uri())
             cell = page.locator("[data-group=changed] details").filter(has_text="CHAR_CHECK_INTEGRATED")
             cell.locator("summary").click()

@@ -20,10 +20,16 @@ struct Note<'a> {
 #[derive(Default)]
 pub(super) struct Notes<'a>(BTreeMap<&'a str, Vec<Note<'a>>>);
 
+// Like csv.DictReader in the Pages generator: skip the header and empty records,
+// not whitespace inside fields.
+fn tsv_rows(input: &str) -> impl Iterator<Item = &str> {
+    input.lines().skip(1).filter(|line| !line.is_empty())
+}
+
 impl<'a> Notes<'a> {
     pub(super) fn new(low: &str, high: &str, instance: Option<&'a Instance>) -> Self {
         let mut sources = BTreeMap::<_, Vec<Source>>::new();
-        for line in SOURCES.lines().skip(1) {
+        for line in tsv_rows(SOURCES) {
             let mut fields = line.splitn(4, '\t');
             let reference = fields.next().unwrap();
             let version = fields.next().expect("missing note source version");
@@ -37,7 +43,7 @@ impl<'a> Notes<'a> {
             }
         }
         let mut notes = Self::default();
-        for line in NOTES.lines().skip(1) {
+        for line in tsv_rows(NOTES) {
             let mut fields = line.splitn(3, '\t');
             let name = fields.next().unwrap();
             let reference = fields.next().expect("missing parameter note reference");
