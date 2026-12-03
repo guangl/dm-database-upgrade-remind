@@ -88,10 +88,17 @@ fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(
     let (low, instance) = load_source(settings)?;
     logger.info(&format!("开始升级评审 {low} → {high}"))?;
     let path = output::file_path(settings.output.as_deref());
-    let html = path
+    let format = if settings.output.is_none() && io::stdout().is_terminal() {
+        report::Format::Summary
+    } else if path
         .and_then(Path::extension)
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"));
-    let result = compare(&low, high, instance.as_ref(), html, logger)?;
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+    {
+        report::Format::Html
+    } else {
+        report::Format::Markdown
+    };
+    let result = compare(&low, high, instance.as_ref(), format, logger)?;
     let destination = write_review(settings.output.as_deref(), &result)?;
     if let Some(plan_path) = &settings.checklist {
         output::create_checklist(plan_path, &result.checklist.template()?)?;
@@ -105,12 +112,12 @@ fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(
 
 fn write_review(output: Option<&Path>, result: &report::RenderedReview) -> Result<String, Failure> {
     let summary = &result.summary;
-    if output.is_none() && io::stdout().is_terminal() {
+    let Some(report) = &result.report else {
         output::stdout(&format!("{summary}\n完整报告可用 -o review.html 保存。\n"))?;
         return Ok("终端摘要".into());
-    }
+    };
     let path = output::file_path(output);
-    output::write_report(path, &result.report)?;
+    output::write_report(path, report)?;
     if let Some(path) = path
         && io::stderr().is_terminal()
     {
@@ -127,7 +134,7 @@ fn compare(
     low_number: &str,
     high_number: &str,
     instance: Option<&SourceInstance<'_>>,
-    html: bool,
+    format: report::Format,
     logger: &mut logging::Logger,
 ) -> Result<report::RenderedReview, Failure> {
     let (low_build, high_build) = releases::resolve_pair(low_number, high_number)?;
@@ -141,8 +148,11 @@ fn compare(
             "未收录版本 {n}。可运行发行包中的 scripts/collect_defaults.py 采集，再用 dm-database-upgrade-remind import --bundle defaults.dmbundle 导入；已有 CSV 可用 dm-database-upgrade-remind import '{n}' defaults.csv"
         )
     };
-    let high = defaults::find(&high_build, None)?.ok_or_else(|| missing(&high_number))?;
-    let low = defaults::find(&low_build, None)?;
+    let snapshots = defaults::SnapshotIndex::scan(manager::plugin_data_dir())?;
+    let high = snapshots
+        .find(&high_build)?
+        .ok_or_else(|| missing(&high_number))?;
+    let low = snapshots.find(&low_build)?;
     if low.is_none() && instance.is_none() {
         return Err(missing(&low_number).into());
     }
@@ -180,6 +190,6 @@ fn compare(
             source: &export.source,
             data: &export.data,
         }),
-        html,
+        format,
     ))
 }

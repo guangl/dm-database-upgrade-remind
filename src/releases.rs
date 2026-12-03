@@ -1,3 +1,4 @@
+use crate::defaults::SnapshotIndex;
 use chrono::NaiveDate;
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -77,22 +78,22 @@ fn read_history(dir: &Path) -> io::Result<String> {
     }
 }
 
-fn known(dir: &Path, history: &str) -> Result<BTreeSet<Build>, String> {
-    let imported = crate::defaults::local_numbers(dir)?;
+fn known(dir: &Path, history: &str) -> Result<(BTreeSet<Build>, SnapshotIndex), String> {
+    let snapshots = SnapshotIndex::scan(Ok(dir.to_owned()))?;
     let mut known = BTreeSet::new();
     for number in crate::catalog::CATALOGS
         .iter()
         .map(|c| c.number)
         .chain(history.lines())
-        .chain(imported.iter().map(String::as_str))
     {
         let key = parse(number).map_err(|err| format!("版本记录无效 {number:?}：{err}"))?;
         known.insert(key);
     }
-    Ok(known)
+    known.extend(snapshots.local_builds()?.cloned());
+    Ok((known, snapshots))
 }
 
-fn read_known(dir: &Path) -> Result<BTreeSet<Build>, String> {
+fn read_known(dir: &Path) -> Result<(BTreeSet<Build>, SnapshotIndex), String> {
     let history = read_history(dir).map_err(|e| {
         format!(
             "读取 {} 失败：{}",
@@ -104,7 +105,8 @@ fn read_known(dir: &Path) -> Result<BTreeSet<Build>, String> {
 }
 
 pub fn known_numbers(dir: &Path) -> Result<impl Iterator<Item = String> + use<>, String> {
-    Ok(read_known(dir)?.into_iter().map(|build| build.number()))
+    let (known, _) = read_known(dir)?;
+    Ok(known.into_iter().map(|build| build.number()))
 }
 
 pub fn resolve_pair(low: &str, high: &str) -> Result<(Build, Build), crate::Failure> {
@@ -119,12 +121,13 @@ pub fn list(dir: &Path, details: bool) -> Result<String, String> {
     if details {
         list.push_str("基线版本号\t清单状态\t参数数\t平台\t完整性\t操作\n");
     }
-    for build in read_known(dir)? {
+    let (known, snapshots) = read_known(dir)?;
+    for build in known {
         list.push_str(&build.number());
         if details {
             use crate::defaults::{self, Snapshot};
             use std::fmt::Write;
-            if let Some(snapshot) = defaults::find(&build, Some(dir))? {
+            if let Some(snapshot) = snapshots.find(&build)? {
                 let (kind, count, platform) = match &snapshot {
                     Snapshot::Builtin(catalog) => {
                         ("内置清单", catalog.defaults.len(), catalog.platform)
@@ -170,7 +173,7 @@ pub fn record(dir: &Path, build: Build) -> Result<String, String> {
         .map_err(failure)?;
     lock.lock().map_err(failure)?;
     let history = read_history(dir).map_err(failure)?;
-    let known = known(dir, &history)?;
+    let (known, _) = known(dir, &history)?;
     let number = build.number();
     if known.contains(&build) {
         return Ok(format!("已知版本（重复）：{number}\n"));

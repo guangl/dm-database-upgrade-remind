@@ -1,4 +1,4 @@
-use super::escape;
+use super::push_escaped;
 use crate::input::Instance;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -65,15 +65,14 @@ impl<'a> Notes<'a> {
     }
 
     pub(super) fn write_cell(&self, table: &mut String, name: &str) {
-        write!(table, "<td><details><summary>{}</summary>", escape(name)).unwrap();
+        table.push_str("<td><details><summary>");
+        push_escaped(table, name);
+        table.push_str("</summary>");
         if let Some(notes) = self.0.get(name) {
             for note in notes {
-                write!(
-                    table,
-                    "<p class=\"description\">{}</p><small>",
-                    escape(note.text)
-                )
-                .unwrap();
+                table.push_str("<p class=\"description\">");
+                push_escaped(table, note.text);
+                table.push_str("</p><small>");
                 if let Some(url) = note.url {
                     write!(table, "<a href=\"{url}\">{}</a>", note.source).unwrap();
                 } else {

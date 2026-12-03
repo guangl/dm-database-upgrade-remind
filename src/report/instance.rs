@@ -128,7 +128,7 @@ impl<'a> InstanceReview<'a> {
         }
     }
 
-    pub(super) fn write(&self, out: &mut impl Writer) -> String {
+    pub(super) fn write(&self, out: Option<&mut impl Writer>) -> String {
         let mut rows: Vec<_> = self.rows.iter().collect();
         rows.sort_by_key(|(_, row)| row.finding.priority);
         let split = rows.partition_point(|(_, row)| row.finding.priority != Priority::Aligned);
@@ -139,6 +139,7 @@ impl<'a> InstanceReview<'a> {
         for (name, row) in rows.iter().take(split.min(3)) {
             write!(summary, "\n  {}  {}", preview(name), row.finding.reason).unwrap();
         }
+        let Some(out) = out else { return summary };
         for (group, title, batch) in [
             (Group::Instance, "实例 CSV 对照 · 关注项", &rows[..split]),
             (Group::Aligned, "实例 CSV 对照 · 与目标一致", &rows[split..]),

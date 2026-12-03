@@ -217,7 +217,7 @@ fn write_catalog_details(out: &mut impl Writer, diff: &CatalogDiff<'_>) {
 }
 
 fn write_comparison(
-    out: &mut impl Writer,
+    mut out: Option<&mut impl Writer>,
     diff: &CatalogDiff<'_>,
     sources: &[[&str; 3]],
     instance: Option<&InstanceReview>,
@@ -239,12 +239,18 @@ fn write_comparison(
     let summary = format!(
         "默认值变化 {changes} 项，仅目标清单有 {additions} 项，仅源清单有 {removals} 项，默认值待核实 {unknowns} 项{unknown_detail}。"
     );
-    out.summary(&summary, Some(counts));
-    let tasks = checklist.show(out, instance.is_some());
-    write_changes(out, &diff.changed, instance);
-    write_sources(out, sources);
-    let instance_summary = instance.map(|data| data.write(out));
-    write_catalog_details(out, diff);
+    if let Some(out) = out.as_deref_mut() {
+        out.summary(&summary, Some(counts));
+    }
+    let tasks = checklist.show(out.as_deref_mut(), instance.is_some());
+    if let Some(out) = out.as_deref_mut() {
+        write_changes(out, &diff.changed, instance);
+        write_sources(out, sources);
+    }
+    let instance_summary = instance.map(|data| data.write(out.as_deref_mut()));
+    if let Some(out) = out {
+        write_catalog_details(out, diff);
+    }
     let mut terminal = format!("{tasks}\n{summary}");
     for change in diff.changed.iter().take(5) {
         write!(
@@ -274,8 +280,14 @@ fn write_comparison(
     terminal
 }
 
+pub enum Format {
+    Summary,
+    Markdown,
+    Html,
+}
+
 pub struct RenderedReview {
-    pub report: String,
+    pub report: Option<String>,
     pub summary: String,
     pub checklist: Checklist,
 }
@@ -284,25 +296,29 @@ pub fn render(
     low: Option<Version<'_>>,
     high: Version<'_>,
     instance: Option<InstanceExport<'_>>,
-    html: bool,
+    format: Format,
 ) -> RenderedReview {
     let source = low
         .as_ref()
         .map(|v| v.number)
         .or_else(|| instance.as_ref().map(|v| v.version))
         .unwrap_or("待核实");
-    let (report, summary, checklist) = if html {
-        let mut page = crate::html::Page::new(
-            source,
-            high.number,
-            instance.as_ref().map(|export| export.data),
-        );
-        let (summary, checklist) = write_review(&mut page, source, low, high, instance);
-        (page.finish(), summary, checklist)
-    } else {
-        let mut text = String::from("# 达梦数据库升级参数评审\n");
-        let (summary, checklist) = write_review(&mut text, source, low, high, instance);
-        (text, summary, checklist)
+    let (report, summary, checklist) = match format {
+        Format::Html => {
+            let mut page = crate::html::Page::new(
+                source,
+                high.number,
+                instance.as_ref().map(|export| export.data),
+            );
+            let (summary, checklist) = write_review(Some(&mut page), source, low, high, instance);
+            (Some(page.finish()), summary, checklist)
+        }
+        Format::Summary | Format::Markdown => {
+            let mut text = matches!(format, Format::Markdown)
+                .then(|| String::from("# 达梦数据库升级参数评审\n"));
+            let (summary, checklist) = write_review(text.as_mut(), source, low, high, instance);
+            (text, summary, checklist)
+        }
     };
     RenderedReview {
         report,
@@ -312,7 +328,7 @@ pub fn render(
 }
 
 fn write_review(
-    out: &mut impl Writer,
+    mut out: Option<&mut impl Writer>,
     source_number: &str,
     low: Option<Version<'_>>,
     high: Version<'_>,
@@ -344,7 +360,9 @@ fn write_review(
                 version.defaults.len(),
                 crate::defaults::UNVERIFIED
             );
-            out.notice(&notice);
+            if let Some(out) = out.as_deref_mut() {
+                out.notice(&notice);
+            }
             writeln!(terminal, "{notice}").unwrap();
         }
     }
@@ -360,9 +378,14 @@ fn write_review(
         write_comparison(out, diff, &sources, assessed.as_ref(), &checklist)
     } else {
         let message = "源构建缺少默认参数清单，本次仅提供实例对照。";
-        out.summary(message, None);
-        write_sources(out, &sources);
-        let mut summary = format!("{}\n{message}", checklist.show(out, instance.is_some()));
+        if let Some(out) = out.as_deref_mut() {
+            out.summary(message, None);
+            write_sources(out, &sources);
+        }
+        let mut summary = format!(
+            "{}\n{message}",
+            checklist.show(out.as_deref_mut(), instance.is_some())
+        );
         if let Some(assessed) = assessed {
             write!(summary, "\n{}", assessed.write(out)).unwrap();
         }
