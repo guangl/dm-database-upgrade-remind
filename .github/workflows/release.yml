@@ -28,7 +28,7 @@ jobs:
       - name: Check tag against Cargo package version
         shell: bash
         run: |
-          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "dm-upgrade-remind") | .version')
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "dm-database-upgrade-remind") | .version')
           if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
             echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
             exit 1
@@ -71,11 +71,11 @@ jobs:
           python-version: '3.12'
       - name: Assemble distribution
         run: |
-          package="dm-upgrade-remind-$GITHUB_REF_NAME-$TARGET"
-          binary=dm-upgrade-remind
+          package="dm-database-upgrade-remind-$GITHUB_REF_NAME-$TARGET"
+          binary=dm-database-upgrade-remind
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
           mkdir -p "dist/$package/scripts" "dist/$package/docs" "dist/$package/.github/workflows"
-          cp "target/$TARGET/release/${binary#dm-}" "target/$TARGET/release/$binary" dm-plugin.toml README.md CHANGELOG.md config.example.toml "dist/$package/"
+          cp "target/$TARGET/release/$binary" dm-plugin.toml README.md CHANGELOG.md config.example.toml "dist/$package/"
           cp scripts/collect_defaults.py scripts/io-errors.tsv "dist/$package/scripts/"
           cp docs/troubleshooting.md docs/cli.md docs/github.md "dist/$package/docs/"
           cp .github/workflows/ci.yml .github/workflows/release.yml "dist/$package/.github/workflows/"
@@ -89,8 +89,8 @@ jobs:
       - name: Run the example from the extracted archive
         working-directory: dist
         run: |
-          package="dm-upgrade-remind-$GITHUB_REF_NAME-$TARGET"
-          binary=dm-upgrade-remind
+          package="dm-database-upgrade-remind-$GITHUB_REF_NAME-$TARGET"
+          binary=dm-database-upgrade-remind
           mkdir smoke
           if [[ "$RUNNER_OS" == Windows ]]; then
             binary+=.exe
@@ -100,16 +100,15 @@ jobs:
           fi
           cd "smoke/$package"
           python scripts/collect_defaults.py --help
-          "./${binary#dm-}" import --help | grep -F -- --bundle
-          [[ "$("./${binary#dm-}" --version)" == "upgrade-remind ${GITHUB_REF_NAME#v}" ]]
+          "./$binary" import --help | grep -F -- --bundle
           version=$("./$binary" --version)
-          [[ "$version" == "dm-upgrade-remind ${GITHUB_REF_NAME#v}" ]]
+          [[ "$version" == "dm-database-upgrade-remind ${GITHUB_REF_NAME#v}" ]]
           "./$binary" --dameng-plugin-info | python -c '
           import os, sys, tomllib
           info = tomllib.loads(sys.stdin.buffer.read().decode("utf-8"))
           with open("dm-plugin.toml", "rb") as file:
               manifest = tomllib.load(file)
-          assert info["id"] == manifest["name"] == "@guangl/upgrade-remind"
+          assert info["id"] == manifest["name"] == "@guangl/dm-database-upgrade-remind"
           assert info["version"] == manifest["version"] == os.environ["GITHUB_REF_NAME"][1:]
           '
           "./$binary" --config config.example.toml --output review.md </dev/null
@@ -144,7 +143,7 @@ jobs:
         shell: bash
         run: |
           tag="$GITHUB_REF_NAME"
-          prefix="dm-upgrade-remind-$tag"
+          prefix="dm-database-upgrade-remind-$tag"
           archives=(
             "$prefix-x86_64-unknown-linux-gnu.tar.gz"
             "$prefix-aarch64-unknown-linux-musl.tar.gz"

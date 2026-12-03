@@ -1,10 +1,10 @@
-# dm-upgrade-remind · 达梦数据库升级参数评审
+# dm-database-upgrade-remind · 达梦数据库升级参数评审
 
-[![CI](https://github.com/guangl/dm-upgrade-remind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/guangl/dm-upgrade-remind/actions/workflows/ci.yml) · [![最新发行版](https://img.shields.io/github/v/release/guangl/dm-upgrade-remind)](https://github.com/guangl/dm-upgrade-remind/releases/latest)
+[![CI](https://github.com/guangl/dm-database-upgrade-remind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/guangl/dm-database-upgrade-remind/actions/workflows/ci.yml) · [![最新发行版](https://img.shields.io/github/v/release/guangl/dm-database-upgrade-remind)](https://github.com/guangl/dm-database-upgrade-remind/releases/latest)
 
 选择两个已收录的达梦版本，即可在本地生成可搜索的 HTML 升级评审报告，也支持 Markdown。版本默认参数随可执行文件发布，运行时无需连接数据库或下载数据。对照实例时，可提供实例采集包或已有的 `V$DM_INI` CSV。
 
-[项目首页（GitHub Pages）](https://guangl.github.io/dm-upgrade-remind/) · [下载发行包](https://github.com/guangl/dm-upgrade-remind/releases) · [更新日志](CHANGELOG.md)
+[项目首页（GitHub Pages）](https://guangl.github.io/dm-database-upgrade-remind/) · [下载发行包](https://github.com/guangl/dm-database-upgrade-remind/releases) · [更新日志](CHANGELOG.md)
 
 - [报错与排障手册](docs/troubleshooting.md)按退出码和报错原文列出原因、处理步骤及验收方法。
 - [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、管道用法、Bash/Zsh 补全、退出码和 `dm-cli` 插件管理命令。
@@ -14,13 +14,13 @@
 
 ## 首次使用
 
-从[发行版](https://github.com/guangl/dm-upgrade-remind/releases)下载对应平台的压缩包，[校验](docs/github.md#下载校验和使用)并解压。在解压目录运行：
+从[发行版](https://github.com/guangl/dm-database-upgrade-remind/releases)下载对应平台的压缩包，[校验](docs/github.md#下载校验和使用)并解压。在解压目录运行以下命令。v0.1.3 及更早发行包中的程序名为 `dm-upgrade-remind`。
 
 ```sh
-./upgrade-remind compare 8.1.4.80 8.1.4.116
+./dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116
 ```
 
-终端会列出变化参数和验证建议。需要完整报告时，在命令末尾加 `-o review.html`。用浏览器打开 `review.html`，点击差异类别即可筛选，可输入参数名或中文用途查询。点击参数名可展开说明，查看取值含义和出处。整份报告可离线打开。Windows PowerShell 中使用 `.\upgrade-remind.exe`。需要 Markdown 时，将输出文件名改为 `review.md`。
+终端会列出变化参数和验证建议。需要完整报告时，在命令末尾加 `-o review.html`。用浏览器打开 `review.html`，点击差异类别即可筛选，可输入参数名或中文用途查询。点击参数名可展开说明，查看取值含义和出处。整份报告可离线打开。Windows PowerShell 中使用 `.\dm-database-upgrade-remind.exe`。需要 Markdown 时，将输出文件名改为 `review.md`。
 
 ## 升级前确认，升级后验收
 
@@ -28,27 +28,27 @@
 
 ```sh
 python3 scripts/collect_defaults.py --instance --host db --user reader -o before.dmbundle
-upgrade-remind compare --from before.dmbundle --to 8.1.4.116 -o review.html --checklist plan.toml
+dm-database-upgrade-remind compare --from before.dmbundle --to 8.1.4.116 -o review.html --checklist plan.toml
 # 在 plan.toml 填写每项 expected_run，记录需要回归的业务用例。
 # 升级完成后执行
 python3 scripts/collect_defaults.py --instance --host db --user reader -o after.dmbundle
-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md
+dm-database-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md
 ```
 
 报告首页按实例列出待办，运行值与文件值冲突的参数排在前面。验收采用 DBA 填写的期望运行值，可保留旧值。用例的验证结果单独记录。[清单字段、示例和退出码](docs/cli.md#升级后验收)
 
-## upgrade-remind 短命令
+## 安装独立命令
 
-在仓库根目录执行 `cargo install --path . --locked --bin upgrade-remind`，随后即可比较内置版本。
+在仓库根目录执行 `cargo install --path . --locked --bin dm-database-upgrade-remind`，随后即可比较内置版本。
 
 ```sh
-upgrade-remind list
-upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md
+dm-database-upgrade-remind list
+dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md
 ```
 
-仅登记版本时使用 `upgrade-remind add "$build"`。该程序可通过支持命名空间的管理器执行 `dm-cli install ./target/release/upgrade-remind` 注册为`@guangl/upgrade-remind` 插件。
+仅登记版本时使用 `dm-database-upgrade-remind add "$build"`。该程序可通过支持命名空间的管理器执行 `dm-cli install ./target/release/dm-database-upgrade-remind` 注册为`@guangl/dm-database-upgrade-remind` 插件。
 
-插件标识采用 `@作者名/插件名`。本项目的标识是 `@guangl/upgrade-remind`，独立终端命令是 `upgrade-remind`。本机实测 `dm 0.4.1` 不接受带命名空间的插件名，该版本可直接运行独立命令。安装到支持命名空间与动态补全的 `dm` 宿主后，使用 `dm @guangl/upgrade-remind` 即可通过宿主补全插件参数。[安装与启用](docs/cli.md#通过-dm-使用插件补全)
+插件标识采用 `@作者名/插件名`。本项目的标识是 `@guangl/dm-database-upgrade-remind`，独立终端命令是 `dm-database-upgrade-remind`。使用 `dm 0.2.2` 时，可在解压目录执行 `dm install ./dm-database-upgrade-remind`，再运行 `dm @guangl/dm-database-upgrade-remind --version` 核对安装结果。安装到支持命名空间与动态补全的 `dm` 宿主后，使用 `dm @guangl/dm-database-upgrade-remind` 即可通过宿主补全插件参数。[安装与启用](docs/cli.md#通过-dm-使用插件补全)
 
 交互式 Shell 支持 Bash 和 Zsh，可在终端按 Tab 补全子命令、构建号和文件路径。[启用补全](docs/cli.md#bash-和-zsh-补全)
 
@@ -58,35 +58,35 @@ upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.md
 
 ```sh
 cargo build --release --locked
-./target/release/dm-upgrade-remind --version
-./target/release/dm-upgrade-remind --help
+./target/release/dm-database-upgrade-remind --version
+./target/release/dm-database-upgrade-remind --help
 ```
 
 ## 接入 dameng_cli
 
-以下管理命令要求宿主支持带命名空间的 ID。插件 ID 为 `@guangl/upgrade-remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
+以下管理命令要求宿主支持带命名空间的 ID。插件 ID 为 `@guangl/dm-database-upgrade-remind`，管理器通过 `--dameng-plugin-info` 离线读取插件信息。插件版本跟随本项目的 Cargo 包版本。
 
 ```sh
 cargo build --release --locked
-dm-cli install ./target/release/dm-upgrade-remind
-dm-cli show @guangl/upgrade-remind
+dm-cli install ./target/release/dm-database-upgrade-remind
+dm-cli show @guangl/dm-database-upgrade-remind
 ```
 
-如果管理器中已有旧 ID `dm_upgrade_remind`，请先安装并验证新 ID，再移除旧记录。具体命令见[旧插件迁移](docs/cli.md#迁移旧插件)。
+如果管理器中已有旧插件记录，请先安装并验证新 ID，再移除旧记录。具体命令见[旧插件迁移](docs/cli.md#迁移旧插件)。
 
-运行评审时直接调用 `./target/release/dm-upgrade-remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade @guangl/upgrade-remind` 升级。
+运行评审时直接调用 `./target/release/dm-database-upgrade-remind`，参数与下文相同。保留安装时使用的可执行文件路径，后续在该路径放入更高版本的程序后，可用 `dm-cli update` 检查，再用 `dm-cli upgrade @guangl/dm-database-upgrade-remind` 升级。
 
 ## dm-cli 目录
 
 使用支持 `config --path` 的管理器，可直接查找已安装的程序并部署 SQL 资料库。
 
 ```sh
-plugin=$(dm-cli show @guangl/upgrade-remind --path)
+plugin=$(dm-cli show @guangl/dm-database-upgrade-remind --path)
 "$plugin" --install-data
-duckdb -readonly "$(dm-cli config --path data)/@guangl/upgrade-remind/versions.duckdb"
+duckdb -readonly "$(dm-cli config --path data)/@guangl/dm-database-upgrade-remind/versions.duckdb"
 ```
 
-默认全局配置为 `~/.config/dm-cli/@guangl/upgrade-remind/config.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/@guangl/upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。显式部署遇到内容不同的已有文件时会提示冲突，以保留已有版本资料。
+默认全局配置为 `~/.config/dm-cli/@guangl/dm-database-upgrade-remind/config.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/@guangl/dm-database-upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。显式部署遇到内容不同的已有文件时会提示冲突，以保留已有版本资料。
 
 ## 选择版本
 
@@ -106,7 +106,7 @@ cargo run --locked -- --low-version "$low" --high-version "$high" --output revie
 
 报告开头汇总四类差异，优先列出默认值变化的参数，再列出仅目标清单有、仅源清单有和默认值待核实的参数。版本与来源表记录两个构建的出处。待核实项区分单侧缺值和两侧缺值，单侧缺值时保留另一侧的已知默认值。仅低版本清单有的参数，仍需结合版本说明核实是否废弃或改名。
 
-交互终端运行 `upgrade-remind list` 可查看每个构建能否比较，并复制仅登记构建旁的导入命令。需要收录新构建时，可在装有 dmPython 的机器上运行 [只读采集脚本](scripts/collect_defaults.py)，再用 `upgrade-remind import --bundle defaults.dmbundle` 导入。已有 CSV 时，可用 `upgrade-remind import "$build" defaults.csv --source-counts 总数,唯一参数名数,NULL数` 核对源库采集统计。未提供统计的本地清单会在报告中标记为「清单完整性未核实」。[导出 SQL 与导入用法](docs/cli.md#导入一个构建的默认参数)
+交互终端运行 `dm-database-upgrade-remind list` 可查看每个构建能否比较，并复制仅登记构建旁的导入命令。需要收录新构建时，可在装有 dmPython 的机器上运行 [只读采集脚本](scripts/collect_defaults.py)，再用 `dm-database-upgrade-remind import --bundle defaults.dmbundle` 导入。已有 CSV 时，可用 `dm-database-upgrade-remind import "$build" defaults.csv --source-counts 总数,唯一参数名数,NULL数` 核对源库采集统计。未提供统计的本地清单会在报告中标记为「清单完整性未核实」。[导出 SQL 与导入用法](docs/cli.md#导入一个构建的默认参数)
 
 ## 对照实例
 
@@ -114,7 +114,7 @@ cargo run --locked -- --low-version "$low" --high-version "$high" --output revie
 
 ```sh
 python3 scripts/collect_defaults.py --instance --host db --user reader -o prod.dmbundle
-upgrade-remind compare --from prod.dmbundle --to 8.1.4.116
+dm-database-upgrade-remind compare --from prod.dmbundle --to 8.1.4.116
 ```
 
 工具从包中读取源构建号。实例对照优先展示运行值与文件值不同、运行值偏离目标默认值及资料缺失的行。点开「与目标一致」可查看其余记录。
@@ -146,7 +146,7 @@ cp config.example.toml my-review.toml
 cargo run --locked -- --config my-review.toml --output review.md --log-file review.log
 ```
 
-未指定 `--config` 时，评审命令先查找当前目录的 `dm-upgrade-remind.toml`，再查找管理器配置目录中的同名文件。命令行选项优先于同名配置项。配置文件内的相对路径以配置所在目录为起点，命令行提供的相对路径以当前目录为起点。`--list-versions` 可独立使用。
+未指定 `--config` 时，评审命令先查找当前目录的 `dm-database-upgrade-remind.toml`，再查找管理器配置目录中的同名文件。命令行选项优先于同名配置项。配置文件内的相对路径以配置所在目录为起点，命令行提供的相对路径以当前目录为起点。`--list-versions` 可独立使用。
 
 | 配置项 | 命令行选项 | 用途 |
 | --- | --- | --- |
@@ -187,4 +187,4 @@ cargo llvm-cov --locked --all-targets --fail-under-lines 95
 
 ## 参与项目
 
-遇到问题或希望收录新的达梦构建，可[选择反馈类型](https://github.com/guangl/dm-upgrade-remind/issues/new/choose)。提交代码、文档和参数清单前，请阅读[贡献指南](https://github.com/guangl/dm-upgrade-remind/blob/main/CONTRIBUTING.md)与[行为准则](https://github.com/guangl/dm-upgrade-remind/blob/main/CODE_OF_CONDUCT.md)。安全问题请按[私下报告说明](https://github.com/guangl/dm-upgrade-remind/blob/main/SECURITY.md)联系维护者。
+遇到问题或希望收录新的达梦构建，可[选择反馈类型](https://github.com/guangl/dm-database-upgrade-remind/issues/new/choose)。提交代码、文档和参数清单前，请阅读[贡献指南](https://github.com/guangl/dm-database-upgrade-remind/blob/main/CONTRIBUTING.md)与[行为准则](https://github.com/guangl/dm-database-upgrade-remind/blob/main/CODE_OF_CONDUCT.md)。安全问题请按[私下报告说明](https://github.com/guangl/dm-database-upgrade-remind/blob/main/SECURITY.md)联系维护者。

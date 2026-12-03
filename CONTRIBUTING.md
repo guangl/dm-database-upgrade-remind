@@ -1,6 +1,6 @@
-# 参与 dm-upgrade-remind
+# 参与 dm-database-upgrade-remind
 
-可以从复核一个参数、补充一个达梦构建，或改进 CLI 的错误提示开始。提交前先查找已有的 [Issues](https://github.com/guangl/dm-upgrade-remind/issues)。日常使用问题也可以在 Issues 中提问。涉及安全问题时，请按[安全报告说明](SECURITY.md)联系维护者。
+可以从复核一个参数、补充一个达梦构建，或改进 CLI 的错误提示开始。提交前先查找已有的 [Issues](https://github.com/guangl/dm-database-upgrade-remind/issues)。日常使用问题也可以在 Issues 中提问。涉及安全问题时，请按[安全报告说明](SECURITY.md)联系维护者。
 
 ## 复现 CLI 问题
 

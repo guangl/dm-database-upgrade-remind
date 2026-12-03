@@ -33,7 +33,7 @@ impl Fixture {
     }
 
     fn command(&self) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_dm-upgrade-remind"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_dm-database-upgrade-remind"));
         cmd.current_dir(&self.0)
             .env("HOME", &self.0)
             .env("USERPROFILE", &self.0)
@@ -425,7 +425,7 @@ fn cli_overrides_configured_report_path_and_appends_to_configured_log() {
 fn default_config_launches_review_and_logs_failures_without_overwriting_report() {
     let fixture = Fixture::new();
     fixture.write(
-        "dm-upgrade-remind.toml",
+        "dm-database-upgrade-remind.toml",
         include_str!("../config.example.toml"),
     );
     assert!(success(fixture.run(&[])).contains("默认值不同"));
@@ -453,11 +453,11 @@ fn default_config_launches_review_and_logs_failures_without_overwriting_report()
 fn rejects_config_and_instance_destinations_before_opening_log() {
     let fixture = Fixture::new();
     let sample = include_str!("../config.example.toml");
-    fixture.write("dm-upgrade-remind.toml", sample);
+    fixture.write("dm-database-upgrade-remind.toml", sample);
     let original = fs::read(fixture.0.join("export.csv")).unwrap();
     for (switch, destination) in [
         ("--log-file", "export.csv"),
-        ("--output", "./dm-upgrade-remind.toml"),
+        ("--output", "./dm-database-upgrade-remind.toml"),
     ] {
         let result = fixture.run(&["--instance", "export.csv", switch, destination]);
         assert!(!result.status.success());
@@ -465,7 +465,7 @@ fn rejects_config_and_instance_destinations_before_opening_log() {
     }
     assert_eq!(fs::read(fixture.0.join("export.csv")).unwrap(), original);
     assert_eq!(
-        fs::read_to_string(fixture.0.join("dm-upgrade-remind.toml")).unwrap(),
+        fs::read_to_string(fixture.0.join("dm-database-upgrade-remind.toml")).unwrap(),
         sample
     );
 }
@@ -473,12 +473,15 @@ fn rejects_config_and_instance_destinations_before_opening_log() {
 #[test]
 fn plugin_discovery_is_offline_and_independent_of_review_settings() {
     let fixture = Fixture::new();
-    fixture.write("dm-upgrade-remind.toml", "broken = [");
+    fixture.write("dm-database-upgrade-remind.toml", "broken = [");
     let response = success(fixture.run(&["--dameng-plugin-info"]));
     let metadata: toml::Table = toml::from_str(&response).unwrap();
     assert_eq!(metadata["api_version"].as_integer(), Some(1));
-    assert_eq!(metadata["id"].as_str(), Some("@guangl/upgrade-remind"));
-    assert_eq!(metadata["name"].as_str(), Some("达梦数据库升级参数评审"));
+    assert_eq!(
+        metadata["id"].as_str(),
+        Some("@guangl/dm-database-upgrade-remind")
+    );
+    assert_eq!(metadata["name"].as_str(), Some(env!("CARGO_PKG_NAME")));
     assert_eq!(
         metadata["description"].as_str(),
         Some(env!("CARGO_PKG_DESCRIPTION"))
@@ -500,7 +503,7 @@ fn config_precedence_protects_the_selected_file_and_resolves_paths_next_to_it() 
     let base = fixture.0.join("xdg");
     let global = base.join("dm-cli");
     fs::create_dir_all(&global).unwrap();
-    let global_config = global.join("dm-upgrade-remind.toml");
+    let global_config = global.join("dm-database-upgrade-remind.toml");
     let sample = include_str!("../config.example.toml");
     fs::write(&global_config, format!("{sample}\noutput = 'global.md'")).unwrap();
     let run = |args: &[&str]| {
@@ -517,7 +520,7 @@ fn config_precedence_protects_the_selected_file_and_resolves_paths_next_to_it() 
         fails(run(&[key, global_config.to_str().unwrap()]), "路径冲突");
     }
     fixture.write(
-        "dm-upgrade-remind.toml",
+        "dm-database-upgrade-remind.toml",
         &format!("{sample}\noutput = 'local.md'"),
     );
     success(run(&[]));
@@ -529,8 +532,8 @@ fn config_precedence_protects_the_selected_file_and_resolves_paths_next_to_it() 
     success(run(&["--config", "explicit.toml"]));
     assert!(fixture.0.join("explicit.md").is_file());
     fails(run(&["--config", "missing.toml"]), "missing.toml");
-    fixture.write("dm-upgrade-remind.toml", "invalid[");
-    fails(run(&[]), "dm-upgrade-remind.toml");
+    fixture.write("dm-database-upgrade-remind.toml", "invalid[");
+    fails(run(&[]), "dm-database-upgrade-remind.toml");
 }
 
 #[test]
@@ -542,11 +545,11 @@ fn selects_legacy_manager_config_only_when_new_manager_config_is_absent() {
     fs::create_dir_all(&current).unwrap();
     let sample = include_str!("../config.example.toml");
     fs::write(legacy.join("config.toml"), "").unwrap();
-    fs::write(legacy.join("dm-upgrade-remind.toml"), sample).unwrap();
+    fs::write(legacy.join("dm-database-upgrade-remind.toml"), sample).unwrap();
     assert!(success(fixture.run(&[])).contains("默认值不同"));
     fs::write(current.join("config.toml"), "").unwrap();
     fails(fixture.run(&[]), "--low-version");
-    fs::write(current.join("dm-upgrade-remind.toml"), sample).unwrap();
+    fs::write(current.join("dm-database-upgrade-remind.toml"), sample).unwrap();
     assert!(success(fixture.run(&[])).contains("默认值不同"));
 }
 
@@ -556,7 +559,7 @@ fn explicit_manager_home_wins_and_regular_reviews_do_not_install_a_database() {
     let root = fixture.0.join("selected");
     fs::create_dir(&root).unwrap();
     fs::write(
-        root.join("dm-upgrade-remind.toml"),
+        root.join("dm-database-upgrade-remind.toml"),
         include_str!("../config.example.toml"),
     )
     .unwrap();
@@ -573,7 +576,7 @@ fn explicit_manager_home_wins_and_regular_reviews_do_not_install_a_database() {
         success(run(args));
         assert!(!root.join("dm-upgrade-remind").exists());
     }
-    let expected = root.join("@guangl/upgrade-remind/versions.duckdb");
+    let expected = root.join("@guangl/dm-database-upgrade-remind/versions.duckdb");
     let installed = success(run(&["--install-data"]));
     assert!(
         std::fs::canonicalize(installed.trim_end()).unwrap() == expected.canonicalize().unwrap()
@@ -597,7 +600,7 @@ fn installs_to_xdg_idempotently_without_overwriting_different_content() {
             .output()
             .unwrap()
     };
-    let db = xdg.join("dm-cli/data/@guangl/upgrade-remind/versions.duckdb");
+    let db = xdg.join("dm-cli/data/@guangl/dm-database-upgrade-remind/versions.duckdb");
     for _ in 0..2 {
         let out = success(run(&["--install-data"]));
         assert_eq!(PathBuf::from(out.trim_end()), db);
@@ -639,7 +642,7 @@ fn empty_override_is_rejected_and_relative_xdg_uses_home_fallback() {
         PathBuf::from(out.trim_end()),
         fixture
             .0
-            .join(".local/share/dm-cli/data/@guangl/upgrade-remind/versions.duckdb")
+            .join(".local/share/dm-cli/data/@guangl/dm-database-upgrade-remind/versions.duckdb")
     );
     fails(
         fixture
@@ -681,7 +684,7 @@ printf '%s\n' "$HOME/custom data""#,
     let path = success(fixture.run(&["--install-data"]));
     let expected = fixture
         .0
-        .join("custom data/@guangl/upgrade-remind/versions.duckdb");
+        .join("custom data/@guangl/dm-database-upgrade-remind/versions.duckdb");
     assert_eq!(PathBuf::from(path.trim_end()), expected);
     assert!(expected.is_file());
     script("echo 'manager config invalid' >&2; exit 1");
@@ -714,7 +717,7 @@ fn concurrent_installers_publish_one_complete_snapshot() {
     }
     let parent = fixture
         .0
-        .join(".local/share/dm-cli/data/@guangl/upgrade-remind");
+        .join(".local/share/dm-cli/data/@guangl/dm-database-upgrade-remind");
     assert_eq!(fs::read_dir(&parent).unwrap().count(), 1);
     assert_eq!(
         fs::read(parent.join("versions.duckdb")).unwrap(),
@@ -780,7 +783,7 @@ fn pipes_respect_config_precedence_and_keep_diagnostics_separate() {
 fn detects_piped_csv_when_no_instance_is_selected() {
     let fixture = Fixture::new();
     fixture.write(
-        "dm-upgrade-remind.toml",
+        "dm-database-upgrade-remind.toml",
         include_str!("../config.example.toml"),
     );
     assert!(success(with_pipe(&fixture, &[], b"NAME,X\nPIPE_INPUT,x")).contains("PIPE_INPUT"));
@@ -821,7 +824,7 @@ fn reports_usage_status_and_emits_standalone_completions() {
         assert_eq!(output.status.code(), Some(2));
         assert!(output.stdout.is_empty() && !output.stderr.is_empty());
     }
-    fixture.write("dm-upgrade-remind.toml", "broken [");
+    fixture.write("dm-database-upgrade-remind.toml", "broken [");
     let help = success(fixture.run(&["--help"]));
     for shell in ["bash", "zsh"] {
         let script = success(fixture.run(&["--completions", shell]));
@@ -928,7 +931,9 @@ fn source_counts_gate_import_and_upgrade_existing_unverified_snapshots() {
     );
     success(f.run(&["add", new]));
     assert!(detail().lines().any(|line| line.starts_with(new)
-        && line.ends_with(&format!("upgrade-remind import '{new}' defaults.csv"))));
+        && line.ends_with(&format!(
+            "dm-database-upgrade-remind import '{new}' defaults.csv"
+        ))));
     for counts in ["830,830,42", "2,1,1", "2,2,0"] {
         fails(import(counts), "采集统计不匹配");
         assert!(detail().contains(&format!("{new}\t仅登记 · 缺清单")));
@@ -1097,17 +1102,9 @@ fn imports_lossless_bundles_and_rejects_inconsistent_metadata_without_writes() {
 }
 
 #[test]
-fn short_command_runs_the_full_import_and_review_workflow() {
+fn command_runs_the_full_import_and_review_workflow() {
     let f = Fixture::new();
-    let run = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_upgrade-remind"))
-            .current_dir(&f.0)
-            .env("DAMENG_CLI_HOME", &f.0)
-            .env("PATH", f.0.join("bin"))
-            .args(args)
-            .output()
-            .unwrap()
-    };
+    let run = |args: &[&str]| f.run(args);
     let (low, _) = listed_versions(&f);
     let new = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
     f.write(
@@ -1115,7 +1112,7 @@ fn short_command_runs_the_full_import_and_review_workflow() {
         "NAME,DEFAULT_VALUE\nCAST_DIGIT_MODE,7\n",
     );
     let help = success(run(&["help", "import"]));
-    assert!(help.contains("upgrade-remind import [OPTIONS] [BUILD] [CSV]"));
+    assert!(help.contains("dm-database-upgrade-remind import [OPTIONS] [BUILD] [CSV]"));
     assert!(help.contains("--bundle <FILE>"));
     assert!(success(run(&["add", new])).contains("新版"));
     assert!(success(run(&["import", new, "default values.csv"])).contains("1 项"));
@@ -1167,7 +1164,10 @@ fn dm_completion_uses_host_catalog_clap_options_and_working_directory() {
         manifest["version"].as_str(),
         Some(env!("CARGO_PKG_VERSION"))
     );
-    assert_eq!(manifest["name"].as_str(), Some("@guangl/upgrade-remind"));
+    assert_eq!(
+        manifest["name"].as_str(),
+        Some("@guangl/dm-database-upgrade-remind")
+    );
     assert_eq!(manifest["completion"].as_bool(), Some(true));
 }
 
@@ -1187,7 +1187,21 @@ fn scoped_directories_preserve_legacy_history_and_respect_host_config() {
     fs::write(legacy.join("manual-versions.txt"), format!("{build}\n")).unwrap();
     assert!(success(run(&["list"])).lines().any(|line| line == build));
     assert!(success(run(&["add", build])).contains("重复"));
-    let scoped = f.0.join("@guangl/upgrade-remind");
+    let previous = f.0.join("@guangl/upgrade-remind");
+    fs::create_dir_all(&previous).unwrap();
+    fs::rename(
+        legacy.join("manual-versions.txt"),
+        previous.join("manual-versions.txt"),
+    )
+    .unwrap();
+    assert!(success(run(&["list"])).lines().any(|line| line == build));
+    fs::write(
+        previous.join("config.toml"),
+        include_str!("../config.example.toml"),
+    )
+    .unwrap();
+    assert!(success(run(&["compare"])).contains("默认值不同"));
+    let scoped = f.0.join("@guangl/dm-database-upgrade-remind");
     fs::create_dir_all(&scoped).unwrap();
     fs::write(
         scoped.join("config.toml"),

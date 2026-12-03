@@ -1,6 +1,6 @@
-# dm-upgrade-remind 报错与排障手册
+# dm-database-upgrade-remind 报错与排障手册
 
-适用于本仓库的独立命令 `upgrade-remind`、`dm-upgrade-remind`、随包采集脚本及本项目的维护工具。先查退出码，再在本页搜索终端消息中固定的几个字。路径、构建号、行号和操作系统附加的原因会随现场变化。
+适用于本仓库的独立命令 `dm-database-upgrade-remind`、随包采集脚本及本项目的维护工具。先查退出码，再在本页搜索终端消息中固定的几个字。路径、构建号、行号和操作系统附加的原因会随现场变化。
 
 ## 查看项目错误码和日志
 
@@ -9,7 +9,7 @@
 | 日志场景 | 去哪里查 |
 | --- | --- |
 | 评审命令指定 `--log-file review.log` 或配置项 `log_file` | 日志正常打开后，错误以 UTC 时间和 `ERROR` 级别追加到该文件。若要在目标卷已满时仍能记录错误，可把日志放在另一可写卷。 |
-| 没有指定日志、尚未完成路径校验、日志无法打开，或运行 `import`、`verify` 等独立命令遇到运行错误 | 查看 stderr 的「错误日志」路径。每次失败创建独立的 `error-*.log`，存放于 `$XDG_STATE_HOME/dm-upgrade-remind/logs/`，通常为 `~/.local/state/dm-upgrade-remind/logs/`。Rust CLI 找不到用户状态根目录时使用系统临时目录。 |
+| 没有指定日志、尚未完成路径校验、日志无法打开，或运行 `import`、`verify` 等独立命令遇到运行错误 | 查看 stderr 的「错误日志」路径。每次失败创建独立的 `error-*.log`，存放于 `$XDG_STATE_HOME/dm-database-upgrade-remind/logs/`，通常为 `~/.local/state/dm-database-upgrade-remind/logs/`。Rust CLI 找不到用户状态根目录时使用系统临时目录。 |
 | 采集脚本运行失败、维护脚本遇到操作系统异常 | 查看 stderr 的「错误日志」路径。采集脚本和随包的 `scripts/io-errors.tsv` 放在同一目录即可使用完整分类；单独复制脚本时，系统故障按通用码 `DMR-IO-999` 报告。 |
 | 指定日志写入失败 | stderr 同时显示原始错误和日志故障；CLI 尝试写独立错误日志。如果独立日志也无法写入，stderr 会提示「无法保存错误日志」。 |
 | 帮助、命令行解析、验收待办和 Unix stdout 断管 | 帮助走标准输出；参数解析错误见 stderr；返回 3 的验收项见报告；Unix stdout 提前关闭保留 141 的静默退出行为。 |
@@ -30,7 +30,7 @@
 
 ```sh
 rc=0
-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md 2>verify.err || rc=$?
+dm-database-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md 2>verify.err || rc=$?
 printf 'return code = %s\n' "$rc"
 ```
 
@@ -41,12 +41,12 @@ PowerShell 中在调用可执行文件后立即读取 `$LASTEXITCODE`。本手�
 | 报错原文或关键词 | 码 | 原因与解决方法 |
 | --- | --- | --- |
 | `unexpected argument`、`unrecognized subcommand`、`required arguments`、`cannot be used with`、`invalid value` | 2 | 对照当前子命令的帮助检查拼写、必填值和互斥项。例如用 `compare --from before.dmbundle --to 8.1.4.116` 时移除源版本和 `--instance`。完整构建号含空格和括号，请整体加引号。 |
-| `请指定源版本`、`缺少 --low-version、配置项 low_version 或 --from` | 2 | 快速版本对照可用 `upgrade-remind compare 8.1.4.80 8.1.4.116`。实例预检则用上行的 `--from` 和 `--to`。 |
+| `请指定源版本`、`缺少 --low-version、配置项 low_version 或 --from` | 2 | 快速版本对照可用 `dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116`。实例预检则用上行的 `--from` 和 `--to`。 |
 | `需要完整达梦构建号`、`源构建号 … 无效`、`目标构建号 … 无效` | 2（参数），1（文件内容） | `add`、按构建导入 CSV 需要完整号，例如 `'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'`。比较时还接受四段短号。若报错来自采集包或清单，核对包内构建信息并从对应实例重新采集，或恢复正确清单。 |
-| `未匹配到已知构建` | 1 | 短号没有匹配项。用 `upgrade-remind list --details` 核对，再指定完整号；需要该版本默认值时还须导入清单。 |
+| `未匹配到已知构建` | 1 | 短号没有匹配项。用 `dm-database-upgrade-remind list --details` 核对，再指定完整号；需要该版本默认值时还须导入清单。 |
 | `匹配到多个构建，请指定完整构建号` | 2 | 同一四段号对应多个构建，从错误列出的候选中选择与实例的日期、修订号、版别、Pack 一致的一行。 |
 | `低版本和高版本的版本号相同` | 1 | 两个输入解析为同一构建，核对源实例和实际升级目标。 |
-| `未收录版本` | 1 | 缺少默认参数快照。用对应构建采集默认包，再运行 `upgrade-remind import --bundle defaults.dmbundle`。目标快照始终必需；有源实例数据时可在缺源快照的情况下预检。`add` 只登记构建号。 |
+| `未收录版本` | 1 | 缺少默认参数快照。用对应构建采集默认包，再运行 `dm-database-upgrade-remind import --bundle defaults.dmbundle`。目标快照始终必需；有源实例数据时可在缺源快照的情况下预检。`add` 只登记构建号。 |
 | `版本记录无效` | 1 | 检查插件数据目录的 `manual-versions.txt` 及 `defaults/` 中的 CSV 文件名。备份后按报出的记录纠正，手动登记文件应每行一个完整构建号，再运行 `list --details`。 |
 | `读取配置 … 失败`、`配置 … 无效，请检查 TOML 语法、字段名和字段类型` | 1 | 核对实际加载的路径及提示行，与发行包的 `config.example.toml` 比较。使用下划线字段名，路径和版本写成字符串，日志级别为 `error`、`info` 或 `debug`。可用 `compare --config 文件` 指定配置。 |
 | `须为非空版本号`、`须为非空路径`、`配置中的 from 与 low_version、instance 不能同时使用` | 1 | 删除不用的键或填入有效值。源数据选 `from`，或选 `low_version` 并按需提供 `instance`。配置内的相对路径以配置文件所在目录为基准，命令行路径以工作目录为基准。 |
@@ -160,7 +160,7 @@ Win32 系统编号见微软的[错误码 0–499](https://learn.microsoft.com/en
 | --- | --- | --- |
 | `写入 … 输出失败` | CLI 的 `-o` 在同目录先写临时文件，刷新并同步成功后才替换报告。若替换前失败，已有报告仍是旧版。shell 的 `> report.md` 则可能提前截断文件。 | 在健康、可写的目录用新文件名重跑，核对本次退出码和报告中的构建号。 |
 | `创建验收清单 … 失败`、`写入日志失败` | 报告先于验收清单生成。日志采用追加模式，日志里的最后一条也可能不完整。 | 分别确认报告、清单和日志。保留 DBA 填写过的清单，新生成的清单选未占用的名称。 |
-| `写入 …defaults… 失败` | 导入先发布 CSV，再发布同名 `.counts`。中途失败可能已有 CSV，完整性仍显示未核实。 | 空间和权限恢复后重试导入同一份带统计的原包，用 `upgrade-remind list --details` 确认显示「已核对采集统计」。 |
+| `写入 …defaults… 失败` | 导入先发布 CSV，再发布同名 `.counts`。中途失败可能已有 CSV，完整性仍显示未核实。 | 空间和权限恢复后重试导入同一份带统计的原包，用 `dm-database-upgrade-remind list --details` 确认显示「已核对采集统计」。 |
 | `登记版本失败`、`安装 … 失败` | 登记历史和内置数据库都经临时文件发布。失败可能发生在创建、加锁、同步或最后发布阶段。 | 登记用 `list` 检查完整构建号；安装用 `--install-data` 重跑，相同内容的已有库可通过校验。 |
 | `采集失败：[Errno …]` | 采集脚本先在目标目录写临时包，完成后替换目的文件。已有同名包可能仍来自上次采集。 | 修复后采集到新文件名，核对「已采集」回执、构建号与行数；默认包用 `import --bundle`，实例包用 `compare --from` 或 `verify --from` 校验。 |
 
@@ -180,7 +180,7 @@ Win32 系统编号见微软的[错误码 0–499](https://learn.microsoft.com/en
 | `DAMENG_CLI_HOME 不能为空`、`DM_PLUGIN_CONFIG_DIR 需要绝对路径`、`DM_PLUGIN_DATA_DIR 需要绝对路径`、`找不到数据目录` | 移除误设的空变量，或设置有效目录。宿主提供的插件目录必须为绝对路径；独立运行可设置 `DM_PLUGIN_DATA_DIR` 为专属数据目录的绝对路径。 |
 | `无法启动 dm-cli`、`dm-cli config --path data 失败`、`dm-cli 数据目录不是 UTF-8`、`需要返回一行绝对路径` | 在相同环境运行 `dm-cli config --path data`。检查 PATH、可执行权限和宿主 stderr；成功输出应为 UTF-8 的单行绝对路径。也可显式指定已有插件数据所在的 `DM_PLUGIN_DATA_DIR`。 |
 | `安装 … 失败`、`目标已存在且不是相同内容的数据库文件` | `--install-data` 仅接受相同内容的已有普通文件。保留现有库，检查路径是否为目录或链接；需要提取本版本内置库时，将 `DM_PLUGIN_DATA_DIR` 指向新的专属目录，再执行安装。 |
-| 补全没有构建候选，或 `__complete` 返回系统错误 | 先运行 `upgrade-remind list` 查出数据目录或版本记录错误，再从可访问的工作目录重试。无法加载候选时补全可能返回空列表且退出 0。 |
+| 补全没有构建候选，或 `__complete` 返回系统错误 | 先运行 `dm-database-upgrade-remind list` 查出数据目录或版本记录错误，再从可访问的工作目录重试。无法加载候选时补全可能返回空列表且退出 0。 |
 
 ## 升级后验收
 

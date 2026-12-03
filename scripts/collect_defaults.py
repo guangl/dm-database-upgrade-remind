@@ -49,7 +49,7 @@ def failure_message(operation, error):
         root = Path(os.environ.get("XDG_STATE_HOME", ""))
         if not root.is_absolute():
             root = Path.home() / ".local" / "state"
-        directory = root / "dm-upgrade-remind" / "logs"
+        directory = root / "dm-database-upgrade-remind" / "logs"
         directory.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="error-",
                                          suffix=".log", dir=directory, delete=False) as log:

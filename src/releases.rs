@@ -187,7 +187,7 @@ pub fn list(dir: &Path, details: bool) -> Result<String, String> {
             } else {
                 write!(
                     list,
-                    "\t仅登记 · 缺清单\t—\t—\t—\tupgrade-remind import '{}' defaults.csv",
+                    "\t仅登记 · 缺清单\t—\t—\t—\tdm-database-upgrade-remind import '{}' defaults.csv",
                     build.number()
                 )
                 .unwrap();

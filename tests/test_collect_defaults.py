@@ -1,4 +1,4 @@
-"""Run after cargo build --locked --bin upgrade-remind. No database driver required."""
+"""Run after cargo build --locked --bin dm-database-upgrade-remind. No database driver required."""
 
 import csv
 import importlib.util

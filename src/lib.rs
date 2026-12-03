@@ -221,7 +221,7 @@ fn compare(
     }
     let missing = |n: &str| {
         format!(
-            "未收录版本 {n}。可运行发行包中的 scripts/collect_defaults.py 采集，再用 upgrade-remind import --bundle defaults.dmbundle 导入；已有 CSV 可用 upgrade-remind import '{n}' defaults.csv"
+            "未收录版本 {n}。可运行发行包中的 scripts/collect_defaults.py 采集，再用 dm-database-upgrade-remind import --bundle defaults.dmbundle 导入；已有 CSV 可用 dm-database-upgrade-remind import '{n}' defaults.csv"
         )
     };
     let high = defaults::find(&high_build)?.ok_or_else(|| missing(&high_number))?;
@@ -352,8 +352,8 @@ fn review(settings: &config::Settings, logger: &mut logging::Logger) -> Result<(
 fn run(args: Args, error_log: &mut Option<logging::Logger>) -> Result<(), Failure> {
     if let Some(shell) = args.completions {
         let script = match shell {
-            Shell::Bash => include_str!("../completions/dm-upgrade-remind.bash"),
-            Shell::Zsh => include_str!("../completions/_dm-upgrade-remind"),
+            Shell::Bash => include_str!("../completions/dm-database-upgrade-remind.bash"),
+            Shell::Zsh => include_str!("../completions/_dm-database-upgrade-remind"),
         };
         return output::write_report(None, script);
     }
@@ -361,12 +361,12 @@ fn run(args: Args, error_log: &mut Option<logging::Logger>) -> Result<(), Failur
         let metadata = toml::toml! {
             api_version = 1
             id = (manager::PLUGIN_ID)
-            name = "达梦数据库升级参数评审"
+            name = (env!("CARGO_PKG_NAME"))
             description = (env!("CARGO_PKG_DESCRIPTION"))
             version = (env!("CARGO_PKG_VERSION"))
             [completions]
-            bash = (include_str!("../completions/dm-upgrade-remind.bash"))
-            zsh = (include_str!("../completions/_dm-upgrade-remind"))
+            bash = (include_str!("../completions/dm-database-upgrade-remind.bash"))
+            zsh = (include_str!("../completions/_dm-database-upgrade-remind"))
         };
         return output::write_report(None, &metadata.to_string());
     }
