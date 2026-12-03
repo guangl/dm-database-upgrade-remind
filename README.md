@@ -37,6 +37,14 @@ dm-database-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o
 
 报告首页按实例列出待办，运行值与文件值冲突的参数排在前面。验收采用 DBA 填写的期望运行值，可保留旧值。用例的验证结果单独记录。[清单字段、示例和退出码](docs/cli.md#升级后验收)
 
+如果只有升级前后的两个实例包，也可以直接核对两次采集之间哪些参数发生了变化。
+
+```sh
+dm-database-upgrade-remind diff --before before.dmbundle --after after.dmbundle -o drift.md
+```
+
+例如，升级后 `CAST_DIGIT_MODE` 的运行值仍为 `1`，文件值却从 `1` 变为 `0`。报告列出两次采集的值，DBA 可以在下次重启前核对这项配置是否符合变更计划。[实例包对比用法](docs/cli.md#对比两次实例采集)
+
 ## 安装独立命令
 
 在仓库根目录执行 `cargo install --path . --locked --bin dm-database-upgrade-remind`，随后即可比较内置版本。

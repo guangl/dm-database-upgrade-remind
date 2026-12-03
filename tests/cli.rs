@@ -1393,6 +1393,137 @@ fn preflight_and_postupgrade_acceptance_follow_recorded_decisions() {
     fails(f.run(&verify), "格式版本");
 }
 
+fn snapshot(build: &str, rows: &[&str]) -> String {
+    format!(
+        "DM-UPGRADE-INSTANCE 1\n{build}\n{}\nNAME,PARA_VALUE,FILE_VALUE\n{}\n",
+        rows.len(),
+        rows.join("\n")
+    )
+}
+
+#[test]
+fn snapshot_diff_reports_observed_values_without_a_catalog_or_plan() {
+    let f = Fixture::new();
+    let build = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    f.write(
+        "before",
+        &snapshot(
+            build,
+            &[
+                "RUN_ONLY,1,0",
+                "BOTH,1,3",
+                "OLD,7,7",
+                "SAME,,",
+                "FILE_ONLY,1,1",
+            ],
+        ),
+    );
+    f.write(
+        "after",
+        &snapshot(
+            build,
+            &[
+                "FILE_ONLY,1,2",
+                "NEW,9,9",
+                "same,,",
+                "RUN_ONLY,001,0",
+                "BOTH,,\"<a>|b\nc\"",
+            ],
+        ),
+    );
+    let args = ["diff", "--before", "before", "--after", "after"];
+    let report = success(f.run(&args));
+    for source in ["before", "after"] {
+        assert!(report.contains(&format!("| {build} | {source} | 5 |")));
+    }
+    for (category, row) in [
+        ("仅运行值变化", "| RUN_ONLY | 1 | 001 | 0 | 0 |"),
+        ("仅文件值变化", "| FILE_ONLY | 1 | 1 | 1 | 2 |"),
+        (
+            "运行值和文件值均变化",
+            "| BOTH | 1 | （空字段） | 3 | &lt;a&gt;&#124;b<br>c |",
+        ),
+        (
+            "仅后次采集有",
+            "| NEW | （未采集到该参数） | 9 | （未采集到该参数） | 9 |",
+        ),
+        (
+            "仅前次采集有",
+            "| OLD | 7 | （未采集到该参数） | 7 | （未采集到该参数） |",
+        ),
+    ] {
+        assert!(report.contains(&format!("{category} 1 项")), "{report}");
+        let section = report
+            .split("\n## ")
+            .find(|s| s.starts_with(category))
+            .unwrap();
+        assert!(section.contains(row), "{section}");
+    }
+    assert!(report.contains("两项值均相同 1 项") && !report.contains("| SAME |"));
+
+    f.write("drift.md", "old report");
+    let saved = f.run(&[args.as_slice(), &["-o", "drift.md", "--exit-code"]].concat());
+    assert_eq!(saved.status.code(), Some(3));
+    assert!(saved.stdout.is_empty());
+    assert_eq!(fs::read_to_string(f.0.join("drift.md")).unwrap(), report);
+}
+
+#[test]
+fn snapshot_diff_uses_either_stream_and_ignores_build_only_changes() {
+    let f = Fixture::new();
+    let records = ["A,1,2", "B,3,4"];
+    let before = snapshot("V8.1.4.70-Build(2025.06.01-123)ENT", &records);
+    let after = snapshot(
+        "V8.1.4.72-Build(2025.07.01-456)ENT",
+        &[records[1], records[0]],
+    );
+    f.write("before", &before);
+    f.write("after", &after);
+    for (first, second, input) in [("-", "after", &before), ("before", "-", &after)] {
+        let args = [
+            "diff",
+            "--before",
+            first,
+            "--after",
+            second,
+            "--exit-code",
+            "-o",
+            "-",
+        ];
+        let report = success(with_pipe(&f, &args, input.as_bytes()));
+        assert!(report.contains("标准输入") && report.contains("两项值均相同 2 项"));
+        assert!(!report.contains("| A |") && !report.contains("| B |"));
+    }
+    let two_streams = f.run(&["diff", "--before", "-", "--after", "-"]);
+    assert_eq!(two_streams.status.code(), Some(2));
+    fails(two_streams, "标准输入");
+}
+
+#[test]
+fn snapshot_diff_preserves_inputs_and_prior_reports_on_errors() {
+    let f = Fixture::new();
+    let build = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+    let valid = snapshot(build, &["K,1,1"]);
+    for name in ["before", "after"] {
+        f.write(name, &valid);
+        fs::hard_link(f.0.join(name), f.0.join(format!("{name}-alias"))).unwrap();
+    }
+    let args = ["diff", "--before", "before", "--after", "after", "-o"];
+    for name in ["before-alias", "after-alias"] {
+        fails(f.run(&[args.as_slice(), &[name]].concat()), "路径冲突");
+        assert_eq!(fs::read_to_string(f.0.join(name)).unwrap(), valid);
+    }
+    f.write("drift.md", "previous");
+    f.write("after", &valid.replace("\n1\nNAME", "\n2\nNAME"));
+    let invalid = f.run(&[args.as_slice(), &["drift.md", "--exit-code"]].concat());
+    assert_eq!(invalid.status.code(), Some(1));
+    fails(invalid, "记录数不符");
+    assert_eq!(
+        fs::read_to_string(f.0.join("drift.md")).unwrap(),
+        "previous"
+    );
+}
+
 #[test]
 fn native_errors_keep_their_code_in_stderr_and_the_error_log() {
     let f = Fixture::new();

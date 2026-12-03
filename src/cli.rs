@@ -17,6 +17,21 @@ enum Shell {
 
 #[derive(Subcommand)]
 enum Action {
+    /// 对照两次实例采集的实际运行值和文件值，列出变化及仅单侧出现的参数
+    Diff {
+        /// 前次实例采集包，可用 - 读取标准输入
+        #[arg(long, value_name = "BUNDLE")]
+        before: PathBuf,
+        /// 后次实例采集包，可用 - 读取标准输入
+        #[arg(long, value_name = "BUNDLE")]
+        after: PathBuf,
+        /// 保存 Markdown 差异报告，默认写入标准输出
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// 生成报告后，有参数差异时返回 3，无差异时返回 0
+        #[arg(long)]
+        exit_code: bool,
+    },
     /// 从采集文件导入，或为指定构建导入默认参数 CSV（- 表示标准输入）
     Import {
         #[arg(required_unless_present = "bundle", add = ArgValueCompleter::new(completion::builds))]
@@ -138,6 +153,12 @@ impl Args {
         }
 
         let options = match self.action {
+            Some(Action::Diff {
+                before,
+                after,
+                output,
+                exit_code,
+            }) => return commands::diff(&before, &after, output.as_deref(), exit_code),
             Some(Action::Import {
                 build,
                 csv,

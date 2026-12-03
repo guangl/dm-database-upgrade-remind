@@ -52,6 +52,7 @@ def check(shell, args, setup, tool, managed=False):
                 f"{command} import --bu\tcollec\t > bundle-receipt",
                 f"{command} compare --conf\trev\t > report",
                 f"{command} compare --fro\tprod\\ i\t --to V8.1.4.116\t > instance-report",
+                f"{command} dif\t--bef\tprod\\ i\t --aft\tprod\\ i\t --exit-c\t > snapshot-diff",
                 f"{command} compare 8.1.4.80 8.1.4.116",
                 "exit",
             ]
@@ -70,7 +71,7 @@ def check(shell, args, setup, tool, managed=False):
                         break
                     transcript.extend(chunk)
             assert "用整型列与小数常量的比较查询核对结果" in transcript.decode(errors="replace")
-            for filename, expected in [("instance-report", "运行值、文件值均与目标默认值一致"),("imported", "已导入"), ("bundle-receipt", "已导入"), ("report", "| CAST_DIGIT_MODE | 1 | 0 |")]:
+            for filename, expected in [("snapshot-diff", "实例参数快照对照"), ("instance-report", "运行值、文件值均与目标默认值一致"),("imported", "已导入"), ("bundle-receipt", "已导入"), ("report", "| CAST_DIGIT_MODE | 1 | 0 |")]:
                 file = root / filename
                 if not file.exists() or expected not in file.read_text():
                     raise AssertionError(f"{shell} completion failed for {filename}: {transcript.decode(errors='replace')}")

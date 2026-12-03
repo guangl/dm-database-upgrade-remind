@@ -1,6 +1,7 @@
 pub(crate) mod comparison;
 pub(crate) mod instance;
 mod markdown;
+pub(crate) mod snapshots;
 #[cfg(test)]
 mod tests;
 

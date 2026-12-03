@@ -1,5 +1,8 @@
 use super::{Shell, source};
-use crate::{Failure, catalog, checklist, defaults, diagnostic, input, manager, output, releases};
+use crate::{
+    Failure, catalog, checklist, config, defaults, diagnostic, input, manager, output, releases,
+    report,
+};
 use std::path::Path;
 
 pub(super) fn completion_script(shell: Shell) -> &'static str {
@@ -78,6 +81,44 @@ pub(super) fn verify(checklist: &Path, from: &Path, output: Option<&Path>) -> Re
     if complete {
         Ok(())
     } else {
-        Err(Failure::Incomplete)
+        Err(Failure::Findings)
     }
+}
+
+pub(super) fn diff(
+    before: &Path,
+    after: &Path,
+    output: Option<&Path>,
+    exit_code: bool,
+) -> Result<(), Failure> {
+    if config::is_stream(before) && config::is_stream(after) {
+        return Err(Failure::Usage(
+            "--before 和 --after 只能有一侧使用标准输入 (-)，请为另一侧指定实例包文件".into(),
+        ));
+    }
+    let destination = output::file_path(output);
+    for path in [before, after] {
+        output::check_paths(None, Some(path), destination, None, None)?;
+    }
+    let (before_build, before_instance) = source::read(before, input::instance_bundle)?;
+    let (after_build, after_instance) = source::read(after, input::instance_bundle)?;
+    let (report, changed) = report::snapshots::render(
+        report::InstanceExport {
+            label: "前次",
+            version: &before_build,
+            source: &source::label(before),
+            data: &before_instance,
+        },
+        report::InstanceExport {
+            label: "后次",
+            version: &after_build,
+            source: &source::label(after),
+            data: &after_instance,
+        },
+    );
+    output::write_report(destination, &report)?;
+    if exit_code && changed {
+        return Err(Failure::Findings);
+    }
+    Ok(())
 }

@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 新增 `diff --before before.dmbundle --after after.dmbundle`，可离线核对两次实例采集的运行值、文件值和参数增减。用 `-o drift.md` 保存报告，脚本可用 `--exit-code` 检测差异。
+
 ## [0.1.4](https://github.com/guangl/dm-database-upgrade-remind/releases/tag/v0.1.4) · 2026-12-03
 
 - 系统 I/O 错误现在显示错误码和处理建议，失败日志可用于排查。

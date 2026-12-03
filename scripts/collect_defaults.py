@@ -147,7 +147,7 @@ def collect(cursor, destination, dminit=None, *, instance=False):
 
 def main():
     parser = argparse.ArgumentParser(description="只读采集达梦版本默认参数，或用 --instance 采集源构建号、实例运行值与文件值")
-    parser.add_argument("--instance", action="store_true", help="采集实例运行值与文件值，供 compare --from 使用")
+    parser.add_argument("--instance", action="store_true", help="采集实例运行值与文件值，供 compare、diff 和 verify 使用")
     parser.add_argument("--host", default="localhost", help="数据库主机，默认 localhost")
     parser.add_argument("--port", type=int, default=5236, help="数据库端口，默认 5236")
     parser.add_argument("--user", required=True, help="有权查询 V$INSTANCE 和 V$DM_INI 的用户名")
