@@ -51,34 +51,77 @@ impl Snapshot {
             Self::Local(_, rows, _) => Cow::Owned(entries(rows).collect()),
         }
     }
+
+    fn matches(&self, rows: &Rows) -> bool {
+        match self {
+            Self::Builtin(catalog) => entries(rows).eq(catalog.defaults.iter().copied()),
+            Self::Local(_, saved, _) => saved == rows,
+        }
+    }
 }
 
 fn path(dir: &Path, number: &str) -> PathBuf {
     dir.join("defaults").join(format!("{number}.csv"))
 }
 
-/// An embedded snapshot remains usable even when the plugin data directory is unavailable.
-pub fn find(build: &releases::Build, data_dir: Option<&Path>) -> Result<Option<Snapshot>, String> {
-    let number = build.number();
-    if let Some(catalog) = catalog::find(&number) {
-        return Ok(Some(Snapshot::Builtin(catalog)));
-    }
-    let path = match data_dir {
-        Some(dir) => path(dir, &number),
-        None => path(&manager::plugin_data_dir()?, &number),
-    };
-    match File::open(&path) {
-        Ok(file) => {
-            let rows = format::read(file, false).map_err(|e| format!("{}：{e}", path.display()))?;
-            let verified = checked_counts(&path, Counts::actual(&rows))?;
-            Ok(Some(Snapshot::Local(path, rows, verified)))
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!(
+fn read_rows(path: &Path) -> Result<Rows, String> {
+    let file = File::open(path).map_err(|e| {
+        format!(
             "读取 {} 失败：{}",
             path.display(),
             crate::diagnostic::io_error(&e)
-        )),
+        )
+    })?;
+    format::read(file, false).map_err(|e| format!("{}：{e}", path.display()))
+}
+
+enum Lookup {
+    Existing(Snapshot),
+    Vacant(PathBuf),
+}
+
+fn lookup(build: &releases::Build, data_dir: Option<&Path>) -> Result<Lookup, String> {
+    let number = build.number();
+    let mut existing = catalog::find(&number).map(Snapshot::Builtin);
+    let dir = match data_dir.map_or_else(manager::plugin_data_dir, |p| Ok(p.to_owned())) {
+        Ok(dir) => dir,
+        // A standalone executable can still compare its embedded snapshots without a data root.
+        Err(error) => return existing.map(Lookup::Existing).ok_or(error),
+    };
+    let mut names = local_numbers(&dir)?;
+    names.retain(|name| releases::parse(name).as_ref() == Ok(build));
+    // Prefer the canonical file for reporting, then the first legacy filename in sorted order.
+    names.sort_by(|a, b| (a != &number, a).cmp(&(b != &number, b)));
+    for name in names {
+        let source = path(&dir, &name);
+        let rows = read_rows(&source)?;
+        let verified = checked_counts(&source, Counts::actual(&rows))?;
+        match existing.as_mut() {
+            Some(snapshot) => {
+                if !snapshot.matches(&rows) {
+                    return Err(format!(
+                        "{number} 有不同的默认参数清单：{} 与 {}。已保留原记录，请核对两份来源",
+                        snapshot.source(),
+                        source.display()
+                    ));
+                }
+                if let Snapshot::Local(_, _, already_verified) = snapshot {
+                    *already_verified |= verified;
+                }
+            }
+            None => existing = Some(Snapshot::Local(source, rows, verified)),
+        }
+    }
+    Ok(match existing {
+        Some(snapshot) => Lookup::Existing(snapshot),
+        None => Lookup::Vacant(path(&dir, &number)),
+    })
+}
+
+pub fn find(build: &releases::Build, data_dir: Option<&Path>) -> Result<Option<Snapshot>, String> {
+    match lookup(build, data_dir)? {
+        Lookup::Existing(snapshot) => Ok(Some(snapshot)),
+        Lookup::Vacant(_) => Ok(None),
     }
 }
 
@@ -144,27 +187,31 @@ fn store(build: &releases::Build, rows: Rows, expected: Option<Counts>) -> Resul
     if let Some(counts) = expected {
         counts.check(actual)?;
     }
-    let conflict = || format!("{number} 已有不同的默认参数清单，已保留原记录");
-    if let Some(catalog) = catalog::find(&number) {
-        return if entries(&rows).eq(catalog.defaults.iter().copied()) {
-            Ok(actual.receipt("已有相同清单", &number, true))
-        } else {
-            Err(conflict())
-        };
-    }
-
-    let dest = path(&manager::plugin_data_dir()?, &number);
-    let action = if publish_csv(&dest, &rows)? {
-        "已导入"
-    } else {
-        let file = File::open(&dest).map_err(|err| write_error(&dest, err))?;
-        if format::read(file, false)? != rows {
-            return Err(conflict());
+    let conflict =
+        |source: &str| format!("{number} 已有不同的默认参数清单：{source}。已保留原记录");
+    let (dest, action, verified) = match lookup(build, None)? {
+        Lookup::Existing(snapshot) => {
+            if !snapshot.matches(&rows) {
+                return Err(conflict(&snapshot.source()));
+            }
+            match snapshot {
+                Snapshot::Builtin(_) => return Ok(actual.receipt("已有相同清单", &number, true)),
+                Snapshot::Local(path, _, verified) => (path, "已有相同清单", verified),
+            }
         }
-        "已有相同清单"
+        Lookup::Vacant(dest) => {
+            let action = if publish_csv(&dest, &rows)? {
+                "已导入"
+            } else if read_rows(&dest)? == rows {
+                "已有相同清单"
+            } else {
+                return Err(conflict(&dest.to_string_lossy()));
+            };
+            let verified = checked_counts(&dest, actual)?;
+            (dest, action, verified)
+        }
     };
     // Publishing counts after the CSV makes a partial import safe to retry.
-    let verified = checked_counts(&dest, actual)?;
     if expected.is_some() && !verified {
         publish_counts(&dest, actual)?;
     }
@@ -224,5 +271,63 @@ fn checked_counts(path: &Path, actual: Counts) -> Result<bool, String> {
             counts_path.display(),
             crate::diagnostic::io_error(&e)
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_snapshots_share_verification_only_when_their_values_agree() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let first = "V8.1.4.120-Build(2026.10.12-99)ENT Pack1";
+        let second = "V8.1.4.120-Build(2026.10.12-99)ENT Pack2";
+        let build = releases::parse(first).unwrap();
+        let canonical = path(dir, &build.number());
+        let legacy = path(dir, second);
+        let csv = "NAME,DEFAULT_VALUE\nA,01\nB,\n";
+        fs::create_dir(dir.join("defaults")).unwrap();
+        fs::write(path(dir, first), csv).unwrap();
+        fs::write(&legacy, "NAME,DEFAULT_VALUE\nB,\nA,01\n").unwrap();
+        fs::write(legacy.with_extension("counts"), "2,2,1\n").unwrap();
+        let existing = || find(&build, Some(dir));
+        let snapshot = existing().unwrap().unwrap();
+        assert!(snapshot.verified());
+        assert_eq!(
+            snapshot.entries().as_ref(),
+            [("A", Some("01")), ("B", None)]
+        );
+        fs::write(&canonical, csv).unwrap();
+        assert_eq!(
+            existing().unwrap().unwrap().source(),
+            canonical.to_string_lossy()
+        );
+
+        // A different value with identical statistics still conflicts.
+        fs::write(&legacy, "NAME,DEFAULT_VALUE\nA,1\nB,\n").unwrap();
+        let err = existing().err().unwrap();
+        assert!(
+            err.contains(&*canonical.to_string_lossy()) && err.contains(second),
+            "{err}"
+        );
+        assert_eq!(fs::read_to_string(canonical).unwrap(), csv);
+    }
+
+    #[test]
+    fn a_conflicting_legacy_snapshot_cannot_be_hidden_by_an_embedded_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let alternate = "V8.1.4.80-Build(2025.07.28-285229)ENT Pack25";
+        let build = releases::parse(alternate).unwrap();
+        assert!(matches!(
+            find(&build, Some(dir)),
+            Ok(Some(Snapshot::Builtin(_)))
+        ));
+        fs::create_dir(dir.join("defaults")).unwrap();
+        fs::write(path(dir, alternate), "NAME,DEFAULT_VALUE\nA,1\n").unwrap();
+        let err = find(&build, Some(dir)).err().unwrap();
+        assert!(err.contains("不同") && err.contains(alternate), "{err}");
     }
 }

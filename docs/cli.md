@@ -1,6 +1,6 @@
 # dm-database-upgrade-remind 命令参考
 
-`dm-database-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时可使用四段短版本号或完整构建号，要核对源实例的现状时可提供实例采集包或 CSV。
+`dm-database-upgrade-remind` 在本地生成达梦数据库升级参数评审报告。版本默认参数随程序发布。按版本比对时使用四段基线版本号，要核对源实例的现状时可提供实例采集包或 CSV。
 
 需要先了解报告怎么看，可查看[项目首页使用手册](https://guangl.github.io/dm-database-upgrade-remind/#manual)。下面的命令对应当前源码版本。
 
@@ -15,21 +15,21 @@ dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116 -o review.html
 
 直接在终端运行 `compare` 时，摘要最多列出 5 个默认值变化和 3 个实例关注项。重定向、管道及显式指定 `-o -` 时输出完整 Markdown。输出文件后缀决定格式。`.html` 和 `.htm`（忽略大小写）生成可离线打开的单文件网页，其他后缀使用 Markdown。配置文件的 `output` 同样适用。在 HTML 报告中点击摘要卡片筛选类别，输入参数名或说明关键词即可查询。点击参数名可展开详情，再次点击即可收起。实例 CSV 含有 `DESCRIPTION` 列时，详情也会展示该源实例导出的说明。再次点击卡片可取消类别筛选。浏览器禁用 JavaScript 时仍可阅读完整表格。成功写入文件后，交互终端会显示评审摘要和文件路径。
 
-交互终端的 `list` 显示完整构建号、清单状态、参数数、已知平台及完整性。已有清单的行标为「可比较」。仅登记的行给出带完整构建号的导入命令，将 defaults.csv 换为实际文件即可。重定向或管道中默认每行一个版本号，使用 `list --details` 可输出带表头的制表符分隔详情。
+交互终端的 `list` 显示基线版本号、清单状态、参数数、已知平台及完整性。已有清单的行标为「可比较」。仅登记的行给出带基线版本号的导入命令，将 defaults.csv 换为实际文件即可。重定向或管道中默认每行一个版本号，使用 `list --details` 可输出带表头的制表符分隔详情。
 
-短版本号在内置、已导入和仅登记的构建中匹配四段数字。匹配多个构建时会列出全部候选，请指定完整构建号。报告始终记录完整构建号。登记和手工导入 CSV 时使用完整构建号。导入 CSV 时会同时登记构建号。`dm-database-upgrade-remind help import` 可查看该命令的参数。
+版本按四段数字识别。例如 `8.1.4.116`、`V8.1.4.116` 和旧格式 `V8.1.4.116-Build(2025.09.09-292243)ENT Pack6` 都归入 `8.1.4.116`。旧配置、采集包和验收清单可以继续使用。
 
 ## 从两个版本开始
 
-以下命令从项目根目录运行。在同一终端内执行各示例以复用变量。版本号含有空格和括号，传参时要保留引号。
+以下命令从项目根目录运行。在同一终端内执行各示例以复用变量。
 
 ```sh
 cargo build --release --locked
 tool=./target/release/dm-database-upgrade-remind
 "$tool" --list-versions
 
-low='V8.1.4.80-Build(2025.07.28-285229)ENT Pack24'
-high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
+low='8.1.4.80'
+high='8.1.4.116'
 "$tool" --low-version "$low" --high-version "$high" --output review.md
 ```
 
@@ -39,16 +39,16 @@ high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
 
 ## 手动登记发布的构建
 
-获知新版后，把完整构建号传给 `--record-version`。下面用已收录的构建演示，预期会显示「重复」。
+获知新版后，把四段基线版本号传给 `--record-version`。下面用已收录的构建演示，预期会显示「重复」。
 
 ```sh
-"$tool" --record-version 'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
+"$tool" --record-version '8.1.4.116'
 "$tool" --list-known-versions
 ```
 
-内置构建和过去手动登记的构建共同参与去重。首次遇到某个版别（如 ENT）会建立该版别的基线。同一版别内依次比较四段数字版本号、构建日期、构建流水号和 Pack 数字。省略 Pack 和显式 Pack0 分别记录。输入可带首尾空白，大小写及数字前导零不影响身份。高于该版别已知最高构建时显示新旧两个版本，低于最高的首次登记作为旧版补录，再次登记同一构建显示「重复」。
+内置、已导入和手动登记的版本按基线去重，并按四段数字排序。高于当前最高版本显示「新版」，低于最高版本的首次登记显示「补录旧版」。同一基线的其他 Pack 再次登记时显示「重复」。
 
-`--list-known-versions` 按版别和版本升序列出所有已知构建。手动记录保存在 dm-cli 数据目录下的 `@guangl/dm-database-upgrade-remind/manual-versions.txt`。`--list-versions` 只列随程序提供的参数清单。
+`--list-known-versions` 按基线版本升序列出所有已知版本。手动记录保存在 dm-cli 数据目录下的 `@guangl/dm-database-upgrade-remind/manual-versions.txt`。`--list-versions` 只列随程序提供的参数清单。
 
 ## 导入一个构建的默认参数
 
@@ -62,7 +62,7 @@ dm-database-upgrade-remind import --bundle defaults.dmbundle
 dm-database-upgrade-remind list --details
 ```
 
-按提示输入密码。脚本查询实例版本、默认参数和采集统计，写成一个文件。可将该文件带到离线评审机执行导入。如果实例的版本信息不足以确认 Pack，请在数据库服务器上运行脚本，并用 `--dminit /path/to/dmdbms/bin/dminit` 指向**运行中实例实际使用的安装目录**。此时 Pack 取自该程序的 HELP 横幅，单凭基础版本相同无法核对两套安装的 Pack。导入时会核对参数总数、唯一名称数和 SQL NULL 数。采集包能分别保存 SQL NULL 与非 NULL 的空字符串，后者在报告中显示为「（空字符串）」。[达梦 dmPython 接口说明](https://eco.dameng.com/document/dm/zh-cn/pm/dmpython-interface.html)
+按提示输入密码。脚本查询实例版本、默认参数和采集统计，写成一个文件。可将该文件带到离线评审机执行导入。脚本从实例读取四段基线号，缺少 Pack 信息也能采集。导入时会核对参数总数、唯一名称数和 SQL NULL 数。采集包能分别保存 SQL NULL 与非 NULL 的空字符串，后者在报告中显示为「（空字符串）」。[达梦 dmPython 接口说明](https://eco.dameng.com/document/dm/zh-cn/pm/dmpython-interface.html)
 
 ### 手工导入已有 CSV
 
@@ -79,7 +79,7 @@ ORDER BY PARA_NAME;
 "$tool" --low-version "$low" --high-version "$build" --output review.md
 ```
 
-`build` 填完整构建号，`low` 填另一个已有清单的构建号。导入后可在其他工作目录按构建号使用。可以先登记版本再导入，也可以直接导入。CSV 路径写成 `-` 可读标准输入。相同参数及默认值重复导入会返回成功；同一构建有冲突时保留先前的清单并报错。导入的 CSV 存放在插件数据目录的 `defaults/` 下，供本机 CLI 评审使用。随发行包提供的 DuckDB 快照保留内置数据。
+`build` 填基线版本号，`low` 填另一个已有清单的构建号。导入后可在其他工作目录按构建号使用。可以先登记版本再导入，也可以直接导入。CSV 路径写成 `-` 可读标准输入。相同参数及默认值重复导入会返回成功；同一基线的清单发生冲突时保留原文件并报错，包括旧安装留下的多个 Pack 清单。导入的 CSV 存放在插件数据目录的 `defaults/` 下，供本机 CLI 评审使用。随发行包提供的 DuckDB 快照保留内置数据。
 
 ### 核对采集统计
 
@@ -108,7 +108,7 @@ python3 scripts/collect_defaults.py --instance --host db --user reader -o prod.d
 dm-database-upgrade-remind compare --from prod.dmbundle --to 8.1.4.116 -o prod-review.html
 ```
 
-脚本通过同一连接读取源构建号及 `V$DM_INI` 的 `PARA_VALUE`、`FILE_VALUE`，核对参数总数和唯一名称数。缺少 Pack 信息时，按采集提示提供同一安装包的 `--dminit`。使用 `--from -` 可从标准输入读取实例包。版本默认值仍来自内置或已导入的清单。
+脚本通过同一连接读取源构建号及 `V$DM_INI` 的 `PARA_VALUE`、`FILE_VALUE`，核对参数总数和唯一名称数。使用 `--from -` 可从标准输入读取实例包。版本默认值仍来自内置或已导入的清单。
 
 以下命令用一条示例数据模拟实例已将 `CAST_DIGIT_MODE` 设为 `0`。这个值等于目标默认值，报告仍会在版本差异中列出 `1 → 0`，同一行还会显示实例导出的两个字段。实际评审时把 `--instance` 指向真实的导出文件。
 
@@ -128,7 +128,7 @@ printf '%s\n' 'PARA_NAME,PARA_VALUE,FILE_VALUE' 'CAST_DIGIT_MODE,0,0' > example-
 
 CSV 须为 UTF-8，可带 BOM。表头要有一个参数名列（`PARA_NAME` 或 `NAME`）和至少一个其他字段，并至少有一行数据。表头和参数名去除首尾空白后，按 ASCII 大小写不敏感匹配。列名和参数名均须唯一。导出值保留原列名与顺序，含逗号、引号或换行的字段按 CSV 规则加引号。报告中的「（空字段）」表示实例导出单元格为空，「清单无此项」表示在对应版本清单中没有该参数名，「待核实」表示无法确认版本默认值。
 
-源、目标均可使用完整构建号，或使用能唯一匹配已知构建的四段短版本号。目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的完整版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
+源和目标都可以直接填写四段基线版本号。目标版本须有内置或本地导入的默认参数清单。如果源实例版本未收录，把它的基线版本号传给 `--low-version` 并提供 CSV，工具将生成来源表和实例对照表，低版本默认值标为「待核实」。实例值不会补入版本默认值，报告也不据此判断是否显式配置或预测升级后的实际生效值。
 
 ## 升级后验收
 
@@ -138,7 +138,7 @@ dm-database-upgrade-remind compare --from before.dmbundle --to 8.1.4.116 --check
 dm-database-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md
 ```
 
-升级待办出现在终端摘要和报告首页。它按运行值与文件值不一致、运行值偏离目标默认值、资料不全的顺序呈现。已对齐的项保留在明细里。只提供版本号时，待办列出已确认的默认值变化，并给出实例采集命令。特定业务用例建议适用于内置 HWarm 8.1.4.80 Pack24 与 8.1.4.116 Pack6 之间的比较，其余构建使用通用复核步骤。
+升级待办出现在终端摘要和报告首页。它按运行值与文件值不一致、运行值偏离目标默认值、资料不全的顺序呈现。已对齐的项保留在明细里。只提供版本号时，待办列出已确认的默认值变化，并给出实例采集命令。比较 8.1.4.80 和 8.1.4.116 时，还会给出来自两份 HWarm 发行包说明的业务回归用例。
 
 `--checklist` 创建 UTF-8 TOML 文件，已有文件会保留。以下为 DBA 在生成的 `[[checks]]` 条目中编辑的三个字段，其他字段保留原值。例中团队决定保留旧行为，并在业务回归后填写结果。
 
@@ -150,7 +150,7 @@ business_note = "订单金额过滤 SQL 在演练库返回的主键集合与基�
 
 - `expected_run` 填期望的 `PARA_VALUE`，按原文比较。留空表示待确认。已核实目标构建应无此参数时，可留空并添加 `expect_absent = true`，以完整采集包中无该名称作为验收条件。
 - `business_result` 可填「未要求」「待验证」「通过」「失败」。DBA 执行业务用例，在 `business_note` 记录预期、实测结果或证据位置。参数匹配与业务结论分别展示。
-- `verify` 先核对完整目标构建（含 Pack），再按清单列出符合预期、偏离预期、采集缺项及预期待确认。实例包包含构建号和参数；操作人需确认升级前后采集的是同一实例。验收范围为清单中的条目。
+- `verify` 先核对目标基线版本，再按清单列出符合预期、偏离预期、采集缺项及预期待确认。实例包包含构建号和参数；操作人需确认升级前后采集的是同一实例。验收范围为清单中的条目。
 - 验收报告为 Markdown，默认输出到标准输出。`-o FILE` 原子保存，`--from -` 支持从标准输入读取升级后实例包。
 
 ## 对比两次实例采集
@@ -209,8 +209,8 @@ source <(dm-database-upgrade-remind --completions zsh)
 
 | 命令行 | TOML 字段 | 用法和默认行为 |
 | --- | --- | --- |
-| `--low-version VERSION` | `low_version` | 手动指定源版本的短版本号或完整构建号。 |
-| `--high-version VERSION`、`--to VERSION` | `high_version` | 评审必填。指定已收录目标版本的短版本号或完整构建号。 |
+| `--low-version VERSION` | `low_version` | 手动指定源版本的四段基线版本号。 |
+| `--high-version VERSION`、`--to VERSION` | `high_version` | 评审必填。指定已收录目标版本的四段基线版本号。 |
 | `--checklist FILE` | `checklist` | 生成可编辑的验收清单，保留已有文件。 |
 | `--from BUNDLE` | `from` | 从实例包读取源版本与实例值，支持 `-`。与同层的 `low_version`、`instance` 互斥。 |
 | `--instance FILE` | `instance` | 可选。读取 `V$DM_INI` CSV 并附上实例对照表。`-` 表示标准输入。 |
@@ -219,7 +219,7 @@ source <(dm-database-upgrade-remind --completions zsh)
 | `--log-level LEVEL` | `log_level` | 可选 `error`、`info`、`debug`。设置日志文件时默认为 `info`，其余情况下为 `error`。 |
 | `--config FILE` | — | 使用指定 TOML 文件。省略时优先读取当前目录的 `dm-database-upgrade-remind.toml`，其次读取 dm-cli 配置目录中的配置文件。 |
 | `--completions SHELL` | — | 独立运行，向标准输出写出 `bash` 或 `zsh` 补全脚本。 |
-| `--list-versions` | — | 独立运行，向标准输出逐行写出内置的完整达梦版本号。 |
+| `--list-versions` | — | 独立运行，向标准输出逐行写出内置的基线版本号。 |
 | `--install-data` | — | 独立运行，将随程序发布的 DuckDB 快照部署至 dm-cli 数据目录下的 `@guangl/dm-database-upgrade-remind/versions.duckdb`，输出最终路径。同内容可重复执行。 |
 | `--dameng-plugin-info` | — | 独立运行，向标准输出写出插件协议 v1 的 TOML 元数据，包括 ID、名称、描述和插件版本。 |
 | `-V`、`--version` | — | 显示程序版本。 |

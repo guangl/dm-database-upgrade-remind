@@ -9,7 +9,7 @@
 
 ## HTML 参数说明
 
-[参数说明表](parameter-notes.tsv)收录这两个构建评审中出现的参数。标记为 `pack24`、`pack6` 和 `both` 的说明根据下表对应发行包中 `dmserver` 的同名配置项注释整理。报告按完整构建号匹配；同一参数在两个构建的取值含义有差异时，分别展示两条说明。比如 `CHAR_CHECK_INTEGRATED` 的 0 在 Pack24 注释中表示默认策略，Pack6 注释中表示跳过检查。
+[参数说明表](parameter-notes.tsv)收录这两个构建评审中出现的参数。标记为 `pack24`、`pack6` 和 `both` 的说明根据下表对应发行包中 `dmserver` 的同名配置项注释整理。报告按四段基线版本关联清单。取值含义有差异时，分别展示对应发行包的说明。比如 `CHAR_CHECK_INTEGRATED` 的 0 在 Pack24 注释中表示默认策略，Pack6 注释中表示跳过检查。
 
 `storage` 和 `init` 条目整理自达梦手册。网页内嵌说明正文，并提供出处链接。默认值与差异计数始终取自版本清单。[DM 物理存储结构](https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html) · [dminit 参数详解](https://eco.dameng.com/document/dm/zh-cn/pm/dminit-parameters.html)
 
@@ -44,7 +44,7 @@ FROM V$DM_INI ORDER BY PARA_NAME;
 duckdb -readonly catalogs/versions.duckdb
 ```
 
-先列出版本并核实构建标识、平台和来源，再从 `version` 列复制完整版本号。查询特定参数的所有记录时，可以看到默认值是否为 SQL NULL。
+`version` 列存储四段基线版本。可同时查出其实际采集来源的构建标识、平台和安装包。查询特定参数的所有记录时，可以看到默认值是否为 SQL NULL。
 
 ```sql
 SELECT version, build_id, platform, source FROM versions ORDER BY build_id;
@@ -55,13 +55,12 @@ WHERE parameter_name = 'CAST_DIGIT_MODE'
 ORDER BY version;
 ```
 
-表宏 `compare_versions(低版本, 高版本)` 按参数名对齐两份清单，省略两侧已知且相同的值。以下查询选出默认值已变的参数。
+表宏 `compare_versions(低版本, 高版本)` 按参数名对齐两份清单，省略两侧已知且相同的值。宏也接受旧查询中的完整构建号，并按其四段版本查找清单。以下查询选出默认值已变的参数。
 
 ```sql
 SELECT parameter_name, low_default_value, high_default_value
 FROM compare_versions(
-    'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24',
-    'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
+    '8.1.4.80', '8.1.4.116'
 )
 WHERE change_kind = '已变'
 ORDER BY parameter_name;
@@ -77,8 +76,7 @@ ORDER BY parameter_name;
 ```sql
 SELECT change_kind, count(*) AS parameter_count
 FROM compare_versions(
-    'V8.1.4.80-Build(2025.07.28-285229)ENT Pack24',
-    'V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
+    '8.1.4.80', '8.1.4.116'
 )
 GROUP BY change_kind
 ORDER BY change_kind;
@@ -88,9 +86,9 @@ ORDER BY change_kind;
 
 ## 新增达梦构建
 
-1. 使用对应的达梦发行包建库，在该构建上核实完整版本号、构建标识和默认值来源。用上文查询记录参数总数、唯一名称数和 SQL NULL 数。把平台、包名、采集条件和复核结果补入来源记录。
+1. 使用对应的达梦发行包建库，在该构建上核实四段基线版本、构建标识和默认值来源。用上文查询记录参数总数、唯一名称数和 SQL NULL 数。把平台、包名、采集条件和复核结果补入来源记录。
 2. 在本目录存放 UTF-8 编码的 CSV，表头为 `NAME,DEFAULT_VALUE`，每个参数只出现一次，名称使用大写英文字母、数字和下划线。保留值的原始文本。空字段表示 SQL NULL。若新构建含有非 NULL 的空字符串，先扩展存档编码以区分两者，再收录该构建。
-3. 在 [versions.csv](versions.csv) 增加一行。按现有表头记录完整版本号 `version`、构建标识 `build_id`、`platform` 和 `source`，以及达梦安装包文件名 `package`、清单文件名 `snapshot` 和二者各自的 SHA-256。可用 `shasum -a 256 文件名` 计算文件摘要。
+3. 在 [versions.csv](versions.csv) 增加一行。每个四段基线版本对应一份清单。按现有表头记录不带 V 前缀的四段号 `version`、构建标识 `build_id`、`platform` 和 `source`，以及达梦安装包文件名 `package`、清单文件名 `snapshot` 和二者各自的 SHA-256。可用 `shasum -a 256 文件名` 计算文件摘要。
 4. 在项目根目录用以下命令重建快照、校验数据库，再运行 SQL 和 Rust 测试。将存档 CSV、版本登记、采集记录及已校验的 DuckDB 快照一起提交。
 
 ```sh

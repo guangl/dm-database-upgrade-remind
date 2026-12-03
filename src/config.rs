@@ -8,13 +8,13 @@ pub const DEFAULT_CONFIG: &str = "dm-database-upgrade-remind.toml";
 #[derive(Default, Deserialize, clap::Args)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// 源版本的四段短版本号或完整构建号
+    /// 源基线版本号，例如 8.1.4.80
     #[arg(long, add = clap_complete::engine::ArgValueCompleter::new(crate::completion::builds))]
     pub low_version: Option<String>,
-    /// 目标版本的四段短版本号或完整构建号
+    /// 目标基线版本号，例如 8.1.4.116
     #[arg(long, visible_alias = "to", add = clap_complete::engine::ArgValueCompleter::new(crate::completion::builds))]
     pub high_version: Option<String>,
-    /// 读取带完整源构建号的实例采集包，- 表示标准输入
+    /// 读取带源基线版本号的实例采集包，- 表示标准输入
     #[arg(long, value_name = "BUNDLE", conflicts_with_all = ["low_version", "instance"])]
     pub from: Option<PathBuf>,
     /// 源实例的 V$DM_INI 导出 CSV，- 表示标准输入

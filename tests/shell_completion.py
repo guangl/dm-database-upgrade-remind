@@ -48,10 +48,10 @@ def check(shell, args, setup, tool, managed=False):
             script = [
                 setup,
                 f"{command} add 'V8.1.4.987-Build(2026.01.01-1)ENT Pack2'",
-                ("dm @guangl/dm-database-upgrade-r\t" if managed else "dm-database-upgrade-remind ") + "imp\tV8.1.4.987\tdefa\t > imported",
+                ("dm @guangl/dm-database-upgrade-r\t" if managed else "dm-database-upgrade-remind ") + "imp\t8.1.4.98\tdefa\t > imported",
                 f"{command} import --bu\tcollec\t > bundle-receipt",
                 f"{command} compare --conf\trev\t > report",
-                f"{command} compare --fro\tprod\\ i\t --to V8.1.4.116\t > instance-report",
+                f"{command} compare --fro\tprod\\ i\t --to 8.1.4.11\t > instance-report",
                 f"{command} dif\t--bef\tprod\\ i\t --aft\tprod\\ i\t --exit-c\t > snapshot-diff",
                 f"{command} compare 8.1.4.80 8.1.4.116",
                 "exit",

@@ -6,8 +6,8 @@
     ['removed', '仅源清单有'], ['unknown', '默认值待核实']
   ];
   const references = new Map([
-    ['V8.1.4.80-Build(2025.07.28-285229)ENT Pack24', 'pack24'],
-    ['V8.1.4.116-Build(2025.09.09-292243)ENT Pack6', 'pack6']
+    ['8.1.4.80', 'pack24'],
+    ['8.1.4.116', 'pack6']
   ]);
   const manuals = {
     storage: ['达梦手册 · DM 物理存储结构', 'https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html'],
@@ -74,7 +74,7 @@
         link.href = href;
         source.append(link);
       } else {
-        source.textContent = '本构建发行包注释';
+        source.textContent = '清单来源发行包注释';
       }
       cell.append(element('p', note.description), source);
     }
@@ -90,7 +90,7 @@
       const section = element('section');
       const sides = element('div');
       sides.className = 'sides';
-      sides.append(side('源构建', row.oldValue, row.oldNotes), side('目标构建', row.newValue, row.newNotes));
+      sides.append(side('源版本', row.oldValue, row.oldNotes), side('目标版本', row.newValue, row.newNotes));
       section.append(element('h3', row.name), sides);
       container.append(section);
     }
@@ -111,13 +111,13 @@
 
   function renderPair() {
     previousPair = { from: from.value, to: to.value };
-    const before = builds.find(build => build.id === from.value);
-    const after = builds.find(build => build.id === to.value);
-    byId('from-platform').textContent = before?.platform || '';
-    byId('to-platform').textContent = after?.platform || '';
+    const before = builds.find(build => build.version === from.value);
+    const after = builds.find(build => build.version === to.value);
+    byId('from-platform').textContent = before?.source || '';
+    byId('to-platform').textContent = after?.source || '';
     const valid = before && after && before !== after;
     byId('comparison').hidden = !valid;
-    byId('notice').textContent = valid ? '' : '请选择两个不同的已收录构建。';
+    byId('notice').textContent = valid ? '' : '请选择两个不同的已收录基线版本。';
     if (!valid) return;
     rows = compare(before, after);
     for (const [key, label] of groups) {
@@ -138,10 +138,12 @@
     byId('counts').append(button);
   }
   for (const [select, fallback] of [[from, builds[0]], [to, builds.at(-1)]]) {
-    select.add(new Option('请选择构建', ''));
+    select.add(new Option('请选择基线版本', ''));
     select.options[0].disabled = true;
-    for (const build of builds) select.add(new Option(build.version, build.id));
-    select.value = url.searchParams.get(select.id) ?? fallback.id;
+    for (const build of builds) select.add(new Option(build.version, build.version));
+    const requested = url.searchParams.get(select.id);
+    const match = builds.find(build => build.version === requested || build.id === requested);
+    select.value = requested === null ? fallback.version : match?.version ?? '';
     select.addEventListener('change', () => {
       const other = select === from ? to : from;
       if (select.value === other.value) other.value = previousPair[select.id];

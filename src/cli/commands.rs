@@ -42,7 +42,7 @@ pub(super) fn list(details: bool) -> Result<(), Failure> {
 
 pub(super) fn add(build: &str) -> Result<(), Failure> {
     let key = releases::parse(build).map_err(Failure::Usage)?;
-    let message = releases::record(&manager::plugin_data_dir()?, key, build.trim())?;
+    let message = releases::record(&manager::plugin_data_dir()?, key)?;
     output::stdout(&message)
 }
 

@@ -1,8 +1,10 @@
 # 更新日志
 
-这里记录 dm-database-upgrade-remind 的用户可见变更。版本号跟随 Cargo 包，达梦数据库构建号用于标识参数清单。
+这里记录 dm-database-upgrade-remind 的用户可见变更。版本号跟随 Cargo 包，达梦数据库基线版本号用于标识参数清单。
 
 ## 未发布
+
+- 版本登记、采集、比较和升级验收统一使用四段基线号，例如 `8.1.4.116`。旧配置和采集包里的完整构建号仍可读取，采集无需提供 Pack。
 
 - 新增 `diff --before before.dmbundle --after after.dmbundle`，可离线核对两次实例采集的运行值、文件值和参数增减。用 `-o drift.md` 保存报告，脚本可用 `--exit-code` 检测差异。
 

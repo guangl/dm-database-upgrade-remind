@@ -53,7 +53,7 @@ pub(crate) fn render(before: InstanceExport<'_>, after: InstanceExport<'_>) -> (
         write!(report, "{label} {} 项，", rows.len()).unwrap();
     }
     writeln!(report, "两项值均相同 {identical} 项。\n").unwrap();
-    report.header(["快照", "完整构建号", "采集包来源", "参数项数"]);
+    report.header(["快照", "基线版本号", "采集包来源", "参数项数"]);
     for export in [before, after] {
         report.row([
             export.label,

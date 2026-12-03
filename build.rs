@@ -85,6 +85,13 @@ fn registry(directory: &Path) -> String {
             );
         }
         let version = &row[0];
+        assert!(
+            version.split('.').count() == 4
+                && version.split('.').all(|part| part
+                    .parse::<u32>()
+                    .is_ok_and(|number| number.to_string() == part)),
+            "{manifest:?}: invalid four-part baseline version {version}"
+        );
         let platform = &row[2];
         let source = &row[3];
         let snapshot = &row[6];
@@ -156,7 +163,7 @@ mod tests {
         let root = directory.path();
         fs::write(root.join("one.csv"), "NAME,DEFAULT_VALUE\nX,1\n").unwrap();
         let digest = "0".repeat(64);
-        let row = format!("v1,B1,P,S,p.zip,{digest},one.csv,{digest}");
+        let row = format!("8.1.4.1,B1,P,S,p.zip,{digest},one.csv,{digest}");
         let headers = HEADERS.join(",");
         let valid = format!("{headers}\n{row}\n");
         fs::write(root.join("versions.csv"), &valid).unwrap();
@@ -164,10 +171,12 @@ mod tests {
         for invalid in [
             format!("{headers}\n"),
             valid.replace("package_sha256", "wrong"),
-            valid.replace("v1,B1", "v1,"),
+            valid.replace("8.1.4.1", "8.1.4.01"),
+            valid.replace("8.1.4.1", "8.1.4.1 Pack24"),
+            valid.replace("8.1.4.1,B1", "8.1.4.1,"),
             valid.replace(&digest, "bad"),
             format!("{valid}{row}\n"),
-            format!("{valid}{}\n", row.replace("v1", "v2")),
+            format!("{valid}{}\n", row.replace("8.1.4.1", "8.1.4.2")),
             valid.replace("one.csv", "../one.csv"),
         ] {
             fs::write(root.join("versions.csv"), invalid).unwrap();

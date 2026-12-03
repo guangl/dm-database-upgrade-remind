@@ -9,14 +9,16 @@ impl Checklist {
         if self.format != 1 {
             return Err("无法识别的验收清单格式版本".into());
         }
-        if crate::releases::parse(&self.target)? != crate::releases::parse(build)? {
+        let target = crate::releases::parse(&self.target)?;
+        if target != crate::releases::parse(build)? {
             return Err(format!(
-                "目标构建不符，清单要求 {}，实际采集 {}。",
-                self.target, build
+                "目标基线版本不符，清单要求 {}，实际采集 {}。",
+                target.number(),
+                build
             ));
         }
         let mut seen = BTreeSet::new();
-        let mut report = format!("# 升级后参数验收\n\n目标构建与采集构建一致：{build}\n\n");
+        let mut report = format!("# 升级后参数验收\n\n目标基线版本与采集版本一致：{build}\n\n");
         let mut counts = [0usize; 4];
         let mut pending_business = 0;
         if !self.checks.is_empty() {

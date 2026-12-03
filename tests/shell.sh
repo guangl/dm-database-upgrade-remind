@@ -8,8 +8,8 @@ export DAMENG_CLI_HOME="$trial/manager"
 cp config.example.toml "$trial/review config.toml"
 cd "$trial"
 
-low='V8.1.4.80-Build(2025.07.28-285229)ENT Pack24'
-build='V8.1.4.120-Build(2026.01.01-123)ENT Pack2'
+low='8.1.4.80'
+build='8.1.4.120'
 printf '%s\n' 'NAME,DEFAULT_VALUE' 'CAST_DIGIT_MODE,7' > ./-defaults.csv
 "$tool" import "$build" < ./-defaults.csv > receipt
 grep -F "$build" receipt > /dev/null
