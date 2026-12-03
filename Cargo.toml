@@ -1,6 +1,6 @@
 [package]
 name = "dm-database-upgrade-remind"
-version = "0.1.3"
+version = "0.1.4"
 description = "离线比对达梦数据库版本默认参数并生成升级评审报告"
 repository = "https://github.com/guangl/dm-database-upgrade-remind"
 homepage = "https://guangl.github.io/dm-database-upgrade-remind/"

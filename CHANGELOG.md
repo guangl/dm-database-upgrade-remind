@@ -4,6 +4,9 @@
 
 ## 未发布
 
+## [0.1.4](https://github.com/guangl/dm-database-upgrade-remind/releases/tag/v0.1.4) · 2026-12-03
+
+- 系统 I/O 错误现在显示错误码和处理建议，失败日志可用于排查。
 - 仓库、Cargo 包、命令及发行包统一使用 `dm-database-upgrade-remind`。插件 ID 为 `@guangl/dm-database-upgrade-remind`。[旧插件迁移说明](docs/cli.md#迁移旧插件)
 
 - Release 仅上传四个平台的压缩包。手动下载时，可用 GitHub 为每个附件提供的 SHA-256 校验文件完整性。
