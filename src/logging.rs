@@ -103,7 +103,7 @@ impl Logger {
 pub fn save_failure(message: &str) -> Result<PathBuf, String> {
     let dir = crate::manager::xdg_root("XDG_STATE_HOME", ".local/state")
         .unwrap_or_else(std::env::temp_dir)
-        .join("dm-upgrade-remind/logs");
+        .join("dm-database-upgrade-remind/logs");
     let fail = |e: io::Error| format!("{}：{}", dir.display(), crate::diagnostic::io_error(&e));
     std::fs::create_dir_all(&dir).map_err(fail)?;
     let file = tempfile::Builder::new()

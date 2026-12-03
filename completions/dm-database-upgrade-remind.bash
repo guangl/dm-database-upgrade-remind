@@ -1,4 +1,4 @@
-_dm_upgrade_remind() {
+_dm_database_upgrade_remind() {
     local current=${COMP_WORDS[COMP_CWORD]} previous= candidate
     local sub=${COMP_WORDS[1]-} mode=options
     local review='-c --config -i --instance -o --output --checklist --low-version --high-version --from --to --log-level --log-file'
@@ -60,4 +60,4 @@ _dm_upgrade_remind() {
     esac
     return 0
 }
-complete -o filenames -F _dm_upgrade_remind upgrade-remind dm-upgrade-remind
+complete -o filenames -F _dm_database_upgrade_remind dm-database-upgrade-remind

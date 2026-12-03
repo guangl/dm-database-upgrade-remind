@@ -3,7 +3,7 @@ use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const DEFAULT_CONFIG: &str = "dm-upgrade-remind.toml";
+pub const DEFAULT_CONFIG: &str = "dm-database-upgrade-remind.toml";
 
 #[derive(Default, Deserialize, clap::Args)]
 #[serde(deny_unknown_fields)]

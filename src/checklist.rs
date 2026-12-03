@@ -132,7 +132,7 @@ impl Checklist {
         let mut summary = format!("升级待办 {} 项。", self.checks.len());
         if !has_instance {
             let collect = format!(
-                "实例影响待确认。源库采集命令：{COLLECT}。复查命令：upgrade-remind compare --from before.dmbundle --to '{}'",
+                "实例影响待确认。源库采集命令：{COLLECT}。复查命令：dm-database-upgrade-remind compare --from before.dmbundle --to '{}'",
                 self.target
             );
             out.notice(&collect);

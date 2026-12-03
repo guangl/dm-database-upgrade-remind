@@ -1,4 +1,4 @@
-# 复制为当前目录下的 dm-upgrade-remind.toml，或用 --config 指定此文件。
+# 复制为当前目录下的 dm-database-upgrade-remind.toml，或用 --config 指定此文件。
 # 使用 --list-versions 查看内置版本号。
 low_version = "V8.1.4.80-Build(2025.07.28-285229)ENT Pack24"
 high_version = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6"

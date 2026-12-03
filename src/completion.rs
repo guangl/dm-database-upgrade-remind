@@ -28,7 +28,7 @@ pub fn respond(mut words: Vec<OsString>) -> Result<(), Failure> {
     {
         words[0] = "import".into();
     }
-    words.insert(0, "upgrade-remind".into());
+    words.insert(0, "dm-database-upgrade-remind".into());
     let index = words.len() - 1;
     let cwd = std::env::current_dir().map_err(|e| crate::diagnostic::io_error(&e))?;
     let values = complete(&mut Args::command(), words, index, Some(&cwd))

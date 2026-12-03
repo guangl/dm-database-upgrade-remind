@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#18281f">
   <meta name="description" content="选择两个达梦数据库构建，逐项对照默认值、参数含义和来源，分享本次升级的配置差异。">
-  <title>达梦数据库升级参数评审 · dm-upgrade-remind</title>
+  <title>达梦数据库升级参数评审 · dm-database-upgrade-remind</title>
   <link rel="stylesheet" href="assets/docs.css">
   <script defer src="assets/catalog.js"></script>
   <script defer src="assets/compare.js"></script>
@@ -13,8 +13,8 @@
 <body>
 <a class="skip" href="#manual">跳到使用手册</a>
 <header><div class="frame bar">
-  <a class="brand" href="./"><span class="mark" aria-hidden="true">›_</span>dm-upgrade-remind</a>
-  <nav aria-label="项目链接"><a href="#manual">使用手册</a><a href="https://github.com/guangl/dm-upgrade-remind/releases">发行版本</a><a href="https://github.com/guangl/dm-upgrade-remind">GitHub ↗</a></nav>
+  <a class="brand" href="./"><span class="mark" aria-hidden="true">›_</span>dm-database-upgrade-remind</a>
+  <nav aria-label="项目链接"><a href="#manual">使用手册</a><a href="https://github.com/guangl/dm-database-upgrade-remind/releases">发行版本</a><a href="https://github.com/guangl/dm-database-upgrade-remind">GitHub ↗</a></nav>
 </div></header>
 <main>
   <section class="compare" aria-labelledby="达梦数据库升级参数评审">
@@ -50,30 +50,30 @@
       <section aria-labelledby="生成第一份报告">
         <h2 id="生成第一份报告">生成第一份报告</h2>
         <p>在仓库根目录运行 <code>cargo build --release --locked</code>，然后在终端查看本次升级要验证的参数。</p>
-        <pre><code>./target/release/upgrade-remind compare 8.1.4.80 8.1.4.116</code></pre>
+        <pre><code>./target/release/dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116</code></pre>
         <p>这两个构建有 2 项默认值变化。比如 <code>CAST_DIGIT_MODE</code> 从 1 变为 0，可用整型列与小数常量的比较查询核对结果。加上 <code>-o review.html</code> 保存可搜索的离线报告；加上 <code>-o review.md</code> 保存 Markdown。</p>
-        <p>下方示例使用当前源码构建的 <code>upgrade-remind</code>，并假定它已在 PATH 中。使用<a href="https://github.com/guangl/dm-upgrade-remind/releases">发行包</a>时，可运行 <code>upgrade-remind compare --help</code> 确认该版本支持的选项。</p>
+        <p>下方示例使用当前源码构建的 <code>dm-database-upgrade-remind</code>，并假定它已在 PATH 中。使用<a href="https://github.com/guangl/dm-database-upgrade-remind/releases">发行包</a>时，可运行 <code>dm-database-upgrade-remind compare --help</code> 确认该版本支持的选项。</p>
       </section>
       <section aria-labelledby="collect"><h2 id="collect">采集未收录的构建</h2>
         <p>在装有 dmPython 的机器上运行只读采集脚本。将示例中的主机、端口和账号替换为实际值。采集包可以复制到评审机导入。</p>
         <pre><code>python3 scripts/collect_defaults.py --host localhost --port 5236 --user review_reader -o defaults.dmbundle
-upgrade-remind import --bundle defaults.dmbundle</code></pre>
+dm-database-upgrade-remind import --bundle defaults.dmbundle</code></pre>
       </section>
       <section aria-labelledby="instance"><h2 id="instance">检查源实例</h2>
         <p>在装有 dmPython 的机器上运行采集脚本，将主机名和只读账号替换为实际值。把生成的文件复制到评审机，只需指定目标版本。</p>
         <pre><code>python3 scripts/collect_defaults.py --instance --host db --user review_reader -o prod.dmbundle
-upgrade-remind compare --from prod.dmbundle --to 8.1.4.116 -o review.html --checklist plan.toml</code></pre>
+dm-database-upgrade-remind compare --from prod.dmbundle --to 8.1.4.116 -o review.html --checklist plan.toml</code></pre>
         <p>在报告首页查看升级待办，在 plan.toml 中填写期望运行值。升级后采集同一实例，再核对构建和各项结果。</p>
         <pre><code>python3 scripts/collect_defaults.py --instance --host db --user reader -o after.dmbundle
-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md</code></pre>
+dm-database-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.md</code></pre>
         <p>报告优先列出运行值与文件值不同、运行值偏离目标默认值、缺少资料的参数。两项实例值均与目标默认值一致时，记录收在「与目标一致」里。例如实例的 <code>CAST_DIGIT_MODE</code> 运行值和文件值都是 0，仍能在版本差异表中看到默认值从 1 变为 0。</p>
         <p>已有 <code>V$DM_INI</code> 导出 CSV 时，可跳过采集，直接传入源版本和文件。</p>
-        <pre><code>upgrade-remind compare 8.1.4.80 8.1.4.116 -i instance.csv -o review.html</code></pre>
+        <pre><code>dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116 -i instance.csv -o review.html</code></pre>
       </section>
       <section aria-labelledby="pipes"><h2 id="pipes">管道与重定向</h2>
         <p><code>--instance -</code> 从标准输入读取 CSV，<code>--output -</code> 把 Markdown 写到标准输出，即使 TOML 已指定报告路径也能覆盖。以下管道和补全示例适用于 <code>--help</code> 中列有 <code>--completions</code> 的构建。</p>
         <pre><code>printf '%s&#92;n' 'NAME,PARA_VALUE' 'CAST_DIGIT_MODE,0' |
-  upgrade-remind compare 8.1.4.80 8.1.4.116 --instance - --output - |
+  dm-database-upgrade-remind compare 8.1.4.80 8.1.4.116 --instance - --output - |
   grep -F CAST_DIGIT_MODE</code></pre>
         <p>Linux 和 macOS 在未指定实例文件时会自动读取接入 stdin 的管道。用普通文件重定向时，显式传入 <code>--instance - &lt; instance.csv</code>。日志默认写到 stderr，也可用 <code>--log-file review.log</code> 追加到文件。</p>
       </section>
@@ -87,30 +87,30 @@ upgrade-remind verify --checklist plan.toml --from after.dmbundle -o acceptance.
         <p>在 Bash 或 Zsh 中先运行 <code>set -o pipefail</code>，即可让上游失败反映在整条管道的退出状态中。</p>
       </section>
       <section aria-labelledby="completion"><h2 id="completion">Bash / Zsh 补全</h2>
-        <p>以下命令假定 <code>dm-upgrade-remind</code> 已在 <code>PATH</code> 中。输入 <code>dm-upgrade-remind --high-version V</code> 后按 Tab，可补全包含空格和括号的完整构建号，也可补全选项、路径和日志级别。</p>
+        <p>以下命令假定 <code>dm-database-upgrade-remind</code> 已在 <code>PATH</code> 中。输入 <code>dm-database-upgrade-remind --high-version V</code> 后按 Tab，可补全包含空格和括号的完整构建号，也可补全选项、路径和日志级别。</p>
         <h3>Bash</h3>
         <pre><code>dir=~/.local/share/bash-completion/completions
 mkdir -p "$dir"
-dm-upgrade-remind --completions bash &gt; "$dir/dm-upgrade-remind"
-source "$dir/dm-upgrade-remind"</code></pre>
-        <p>若要在新会话自动启用，将 <code>source ~/.local/share/bash-completion/completions/dm-upgrade-remind</code> 加入 <code>~/.bashrc</code>。</p>
+dm-database-upgrade-remind --completions bash &gt; "$dir/dm-database-upgrade-remind"
+source "$dir/dm-database-upgrade-remind"</code></pre>
+        <p>若要在新会话自动启用，将 <code>source ~/.local/share/bash-completion/completions/dm-database-upgrade-remind</code> 加入 <code>~/.bashrc</code>。</p>
         <h3>Zsh</h3>
         <pre><code>mkdir -p ~/.zsh/completions
-dm-upgrade-remind --completions zsh &gt; ~/.zsh/completions/_dm-upgrade-remind</code></pre>
+dm-database-upgrade-remind --completions zsh &gt; ~/.zsh/completions/_dm-database-upgrade-remind</code></pre>
         <p>在 <code>~/.zshrc</code> 中按以下顺序设置，然后新开终端。已有 <code>compinit</code> 时，将 <code>fpath</code> 行放到它前面即可。</p>
         <pre><code>fpath=(~/.zsh/completions $fpath)
 autoload -Uz compinit
 compinit</code></pre>
       </section>
       <section aria-labelledby="项目资料"><h2 id="项目资料">项目资料</h2>
-        <ul><li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/cli.md">完整命令参考</a> · 配置优先级、日志与 dm-cli 插件管理命令</li>
-          <li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/catalogs/README.md">参数清单与 SQL 示例</a> · 构建来源与 DuckDB 查询</li>
-          <li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/CHANGELOG.md">更新日志</a> · 功能变化与迁移事项</li>
-          <li><a href="https://github.com/guangl/dm-upgrade-remind/blob/main/docs/github.md#获取源码">从源码构建</a> · 编译与校验步骤</li></ul>
+        <ul><li><a href="https://github.com/guangl/dm-database-upgrade-remind/blob/main/docs/cli.md">完整命令参考</a> · 配置优先级、日志与 dm-cli 插件管理命令</li>
+          <li><a href="https://github.com/guangl/dm-database-upgrade-remind/blob/main/catalogs/README.md">参数清单与 SQL 示例</a> · 构建来源与 DuckDB 查询</li>
+          <li><a href="https://github.com/guangl/dm-database-upgrade-remind/blob/main/CHANGELOG.md">更新日志</a> · 功能变化与迁移事项</li>
+          <li><a href="https://github.com/guangl/dm-database-upgrade-remind/blob/main/docs/github.md#获取源码">从源码构建</a> · 编译与校验步骤</li></ul>
       </section>
     </article>
   </div>
 </main>
-<footer><div class="frame bar"><a href="./">dm-upgrade-remind</a><a href="https://github.com/guangl/dm-upgrade-remind/issues">问题反馈 ↗</a></div></footer>
+<footer><div class="frame bar"><a href="./">dm-database-upgrade-remind</a><a href="https://github.com/guangl/dm-database-upgrade-remind/issues">问题反馈 ↗</a></div></footer>
 </body>
 </html>

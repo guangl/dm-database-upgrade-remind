@@ -6,8 +6,10 @@ use std::process::Command;
 
 use tempfile::NamedTempFile;
 
-pub const PLUGIN_ID: &str = "@guangl/upgrade-remind";
+pub const PLUGIN_ID: &str = "@guangl/dm-database-upgrade-remind";
+const PREVIOUS_PLUGIN_ID: &str = "@guangl/upgrade-remind";
 const LEGACY_DIR: &str = "dm-upgrade-remind";
+const LEGACY_CONFIG: &str = "dm-upgrade-remind.toml";
 const DATABASE: &[u8] = include_bytes!("../catalogs/versions.duckdb");
 
 fn explicit_home() -> Result<Option<PathBuf>, String> {
@@ -43,13 +45,22 @@ fn exists(path: &Path) -> Result<bool, String> {
     }
 }
 
+fn first_existing(paths: impl IntoIterator<Item = PathBuf>) -> Result<Option<PathBuf>, String> {
+    for path in paths {
+        if exists(&path)? {
+            return Ok(Some(path));
+        }
+    }
+    Ok(None)
+}
+
 pub fn review_config(explicit: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
     if explicit.is_some() {
         return Ok(explicit);
     }
     let local = PathBuf::from(crate::config::DEFAULT_CONFIG);
-    if exists(&local)? {
-        return Ok(Some(local));
+    if let Some(path) = first_existing([local.clone(), PathBuf::from(LEGACY_CONFIG)])? {
+        return Ok(Some(path));
     }
     if let Some(dir) = env::var_os("DM_PLUGIN_CONFIG_DIR") {
         let dir = PathBuf::from(dir);
@@ -73,12 +84,12 @@ pub fn review_config(explicit: Option<PathBuf>) -> Result<Option<PathBuf>, Strin
             current
         }
     };
-    let scoped = root.join(PLUGIN_ID).join("config.toml");
-    if exists(&scoped)? {
-        return Ok(Some(scoped));
-    }
-    let path = root.join(local);
-    Ok(exists(&path)?.then_some(path))
+    first_existing([
+        root.join(PLUGIN_ID).join("config.toml"),
+        root.join(PREVIOUS_PLUGIN_ID).join("config.toml"),
+        root.join(local),
+        root.join(LEGACY_CONFIG),
+    ])
 }
 
 fn data_root() -> Result<PathBuf, String> {
@@ -158,11 +169,12 @@ pub fn plugin_data_dir() -> Result<PathBuf, String> {
     }
     let root = data_root()?;
     let scoped = root.join(PLUGIN_ID);
-    let legacy = root.join(LEGACY_DIR);
-    if !exists(&scoped)? && exists(&legacy)? {
-        return Ok(legacy);
-    }
-    Ok(scoped)
+    Ok(first_existing([
+        scoped.clone(),
+        root.join(PREVIOUS_PLUGIN_ID),
+        root.join(LEGACY_DIR),
+    ])?
+    .unwrap_or(scoped))
 }
 
 pub fn install_data() -> Result<PathBuf, String> {

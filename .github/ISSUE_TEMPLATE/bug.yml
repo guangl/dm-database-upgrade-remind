@@ -6,7 +6,7 @@ body:
     id: environment
     attributes:
       label: 工具版本和运行环境
-      description: 填写 dm-upgrade-remind --version 的输出、操作系统及架构。
+      description: 填写 dm-database-upgrade-remind --version 的输出、操作系统及架构。
     validations:
       required: true
   - type: textarea

@@ -30,15 +30,15 @@ def check(shell, args, setup, tool, managed=False):
         )
         env = dict(os.environ, HOME=tmp, ZDOTDIR=tmp, DAMENG_CLI_HOME=tmp,
                    TERM="xterm", INPUTRC="/dev/null", PATH=str(tool.parent) + os.pathsep + os.environ["PATH"])
-        command = "upgrade-remind"
+        command = "dm-database-upgrade-remind"
         if managed:
             env["DM_PLUGIN_HOME"] = str(root / "dm")
             package = root / "package"
             package.mkdir()
-            shutil.copy2(tool, package / "dm-upgrade-remind")
+            shutil.copy2(tool, package / "dm-database-upgrade-remind")
             shutil.copy2(Path(__file__).resolve().parents[1] / "dm-plugin.toml", package)
             subprocess.run(["dm", "install", str(package)], env=env, check=True, capture_output=True)
-            command = "dm @guangl/upgrade-remind"
+            command = "dm @guangl/dm-database-upgrade-remind"
         pid, fd = pty.fork()
         if pid == 0:
             os.chdir(tmp)
@@ -48,7 +48,7 @@ def check(shell, args, setup, tool, managed=False):
             script = [
                 setup,
                 f"{command} add 'V8.1.4.987-Build(2026.01.01-1)ENT Pack2'",
-                ("dm @guangl/upgrade-r\t" if managed else "upgrade-remind ") + "imp\tV8.1.4.987\tdefa\t > imported",
+                ("dm @guangl/dm-database-upgrade-r\t" if managed else "dm-database-upgrade-remind ") + "imp\tV8.1.4.987\tdefa\t > imported",
                 f"{command} import --bu\tcollec\t > bundle-receipt",
                 f"{command} compare --conf\trev\t > report",
                 f"{command} compare --fro\tprod\\ i\t --to V8.1.4.116\t > instance-report",
@@ -86,9 +86,9 @@ def check(shell, args, setup, tool, managed=False):
 
 if __name__ == "__main__":
     exe = Path(sys.argv[1]).resolve()
-    check("bash", ["--noprofile", "--norc", "-i"], 'eval "$(upgrade-remind --completions bash)"', exe)
-    check("zsh", ["-f", "-i"], "autoload -Uz compinit && compinit -i -D; source <(upgrade-remind --completions zsh)", exe)
-    check("zsh", ["-f", "-i"], "mkdir funcs; upgrade-remind --completions zsh > funcs/_upgrade-remind; fpath=($PWD/funcs $fpath); autoload -Uz compinit && compinit -i -D", exe)
+    check("bash", ["--noprofile", "--norc", "-i"], 'eval "$(dm-database-upgrade-remind --completions bash)"', exe)
+    check("zsh", ["-f", "-i"], "autoload -Uz compinit && compinit -i -D; source <(dm-database-upgrade-remind --completions zsh)", exe)
+    check("zsh", ["-f", "-i"], "mkdir funcs; dm-database-upgrade-remind --completions zsh > funcs/_dm-database-upgrade-remind; fpath=($PWD/funcs $fpath); autoload -Uz compinit && compinit -i -D", exe)
     if "--dm" in sys.argv[2:]:
         check("bash", ["--noprofile", "--norc", "-i"], 'eval "$(dm completions bash)"', exe, managed=True)
         check("zsh", ["-f", "-i"], "autoload -Uz compinit && compinit -i -D; source <(dm completions zsh)", exe, managed=True)

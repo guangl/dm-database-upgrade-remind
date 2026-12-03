@@ -34,7 +34,7 @@ jobs:
       - name: Exercise collector and offline bundle import
         shell: bash
         run: |
-          binary=./target/debug/upgrade-remind
+          binary=./target/debug/dm-database-upgrade-remind
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
           python3 tests/test_collect_defaults.py "$binary"
       - name: Install Zsh if needed
@@ -43,9 +43,9 @@ jobs:
       - name: Verify Bash and Zsh pipelines and completions
         if: runner.os == 'Linux'
         run: |
-          bash tests/shell.sh ./target/debug/upgrade-remind
-          zsh tests/shell.sh ./target/debug/upgrade-remind
-          python3 tests/shell_completion.py ./target/debug/upgrade-remind
+          bash tests/shell.sh ./target/debug/dm-database-upgrade-remind
+          zsh tests/shell.sh ./target/debug/dm-database-upgrade-remind
+          python3 tests/shell_completion.py ./target/debug/dm-database-upgrade-remind
 
   quality:
     name: Format, lint and coverage
@@ -72,9 +72,9 @@ jobs:
       - name: Check CLI name and plugin ID
         shell: bash
         run: |
-          rustup run stable cargo build --locked --bin dm-upgrade-remind
-          target/debug/dm-upgrade-remind --dameng-plugin-info |
-            python3 -c 'import sys, tomllib; sys.exit(tomllib.loads(sys.stdin.read())["id"] != "@guangl/upgrade-remind")'
+          rustup run stable cargo build --locked --bin dm-database-upgrade-remind
+          target/debug/dm-database-upgrade-remind --dameng-plugin-info |
+            python3 -c 'import sys, tomllib; sys.exit(tomllib.loads(sys.stdin.read())["id"] != "@guangl/dm-database-upgrade-remind")'
       - run: rustup run stable cargo fmt --all --check
       - run: rustup run stable cargo clippy --locked --all-targets -- -D warnings
       - name: Check Rust documentation

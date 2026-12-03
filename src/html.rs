@@ -41,7 +41,7 @@ impl<'a> Page<'a> {
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>达梦数据库升级参数评审</title><style>"#,
         );
         body.push_str(include_str!("html/report.css"));
-        body.push_str(r##"</style></head><body><header><div class="frame top"><span class="brand"><i aria-hidden="true"></i>dm-upgrade-remind</span><a href="#sources">版本与来源 ↓</a></div></header><main class="frame"><h1>达梦数据库升级参数评审</h1><dl class="versions">"##);
+        body.push_str(r##"</style></head><body><header><div class="frame top"><span class="brand"><i aria-hidden="true"></i>dm-database-upgrade-remind</span><a href="#sources">版本与来源 ↓</a></div></header><main class="frame"><h1>达梦数据库升级参数评审</h1><dl class="versions">"##);
         for (label, value) in [("源构建", low), ("目标构建", high)] {
             write!(
                 body,
