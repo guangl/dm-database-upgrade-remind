@@ -15,9 +15,10 @@ fn compare_catalogs(low: &[Entry<'_>], high: &[Entry<'_>]) -> String {
             defaults: high,
         },
         None,
-        false,
+        Format::Markdown,
     )
     .report
+    .unwrap()
 }
 
 fn defaults<'a>(entries: &[Entry<'a>]) -> Vec<Entry<'a>> {
@@ -56,7 +57,9 @@ fn compares_confirmed_values_and_keeps_unknowns_separate() {
         verified: true,
         defaults: &new,
     };
-    let report = render(Some(low), high, None, false).report;
+    let report = render(Some(low), high, None, Format::Markdown)
+        .report
+        .unwrap();
     assert!(report.contains("| 低版本默认参数清单 | 8.1.2.3 | old.csv |"));
     assert!(report.contains("| 高版本默认参数清单 | 8.9.0.1 | new.csv |"));
     assert!(report.contains("| HIGH | 待核实 |"));
@@ -120,9 +123,10 @@ fn instance_rows_retain_exported_values_and_column_meanings() {
             source: "export.csv",
             data: &data,
         }),
-        false,
+        Format::Markdown,
     )
-    .report;
+    .report
+    .unwrap();
     let (_, details) = report.split_once("## 默认值不同").unwrap();
     let (comparison, instance) = details.split_once("## 实例 CSV 对照").unwrap();
     assert!(!comparison.contains("SAME"));
@@ -180,9 +184,10 @@ fn standalone_instance_never_infers_source_defaults() {
             source: "a",
             data: &data,
         }),
-        false,
+        Format::Markdown,
     )
-    .report;
+    .report
+    .unwrap();
     assert!(!report.contains("## 默认值不同"));
     assert!(report.contains("| 源实例 CSV | v1 | a |"));
     assert!(report.contains("| P | 5 | 待核实 | 5 |"));
@@ -205,5 +210,44 @@ fn empty_or_exhausted_catalog_keeps_remaining_rows_in_order() {
             .next()
             .unwrap();
         assert!(relevant.contains(expected));
+    }
+}
+
+#[test]
+fn terminal_review_skips_the_report_and_preserves_the_summary_and_checklist() {
+    let instance =
+        crate::input::instance("NAME,PARA_VALUE,FILE_VALUE\nA,0,1\nB,2,2\n".as_bytes()).unwrap();
+    for has_source in [false, true] {
+        let review = |format| {
+            render(
+                has_source.then_some(Version {
+                    number: "v1",
+                    source: "old.csv",
+                    verified: false,
+                    defaults: &[("A", Some("0")), ("B", Some("2"))],
+                }),
+                Version {
+                    number: "v2",
+                    source: "new.csv",
+                    verified: false,
+                    defaults: &[("A", Some("1")), ("B", Some("2"))],
+                },
+                Some(InstanceExport {
+                    label: "源实例 CSV",
+                    version: "v1",
+                    source: "instance.csv",
+                    data: &instance,
+                }),
+                format,
+            )
+        };
+        let full = review(Format::Markdown);
+        let terminal = review(Format::Summary);
+        assert!(terminal.report.is_none());
+        assert_eq!(terminal.summary, full.summary);
+        assert_eq!(
+            terminal.checklist.template().unwrap(),
+            full.checklist.template().unwrap()
+        );
     }
 }

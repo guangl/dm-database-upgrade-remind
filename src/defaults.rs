@@ -5,6 +5,7 @@ use format::Rows;
 
 use crate::{catalog, input, manager, releases};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -80,52 +81,92 @@ enum Lookup {
     Vacant(PathBuf),
 }
 
-fn lookup(build: &releases::Build, data_dir: Option<&Path>) -> Result<Lookup, String> {
-    let number = build.number();
-    let mut existing = catalog::find(&number).map(Snapshot::Builtin);
-    let dir = match data_dir.map_or_else(manager::plugin_data_dir, |p| Ok(p.to_owned())) {
-        Ok(dir) => dir,
-        // A standalone executable can still compare its embedded snapshots without a data root.
-        Err(error) => return existing.map(Lookup::Existing).ok_or(error),
-    };
-    let mut names = local_numbers(&dir)?;
-    names.retain(|name| releases::parse(name).as_ref() == Ok(build));
-    // Prefer the canonical file for reporting, then the first legacy filename in sorted order.
-    names.sort_by(|a, b| (a != &number, a).cmp(&(b != &number, b)));
-    for name in names {
-        let source = path(&dir, &name);
-        let rows = read_rows(&source)?;
-        let verified = checked_counts(&source, Counts::actual(&rows))?;
-        match existing.as_mut() {
-            Some(snapshot) => {
-                if !snapshot.matches(&rows) {
-                    return Err(format!(
-                        "{number} 有不同的默认参数清单：{} 与 {}。已保留原记录，请核对两份来源",
-                        snapshot.source(),
-                        source.display()
-                    ));
-                }
-                if let Snapshot::Local(_, _, already_verified) = snapshot {
-                    *already_verified |= verified;
+/// The local snapshot filenames visible to one command, grouped by baseline.
+pub(crate) struct SnapshotIndex {
+    data_dir: Result<PathBuf, String>,
+    names: BTreeMap<releases::Build, Vec<String>>,
+    invalid_name: Option<String>,
+}
+
+impl SnapshotIndex {
+    pub fn scan(data_dir: Result<PathBuf, String>) -> Result<Self, String> {
+        let mut names: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        let mut invalid_name = None;
+        if let Ok(dir) = &data_dir {
+            for name in local_numbers(dir)? {
+                match releases::parse(&name) {
+                    Ok(build) => names.entry(build).or_default().push(name),
+                    Err(err) => {
+                        invalid_name.get_or_insert_with(|| format!("版本记录无效 {name:?}：{err}"));
+                    }
                 }
             }
-            None => existing = Some(Snapshot::Local(source, rows, verified)),
+            // Prefer the canonical source, then legacy filenames in lexical order.
+            for (build, aliases) in &mut names {
+                if aliases.len() > 1 {
+                    let number = build.number();
+                    aliases.sort_unstable_by(|a, b| (a != &number, a).cmp(&(b != &number, b)));
+                }
+            }
+        }
+        Ok(Self {
+            data_dir,
+            names,
+            invalid_name,
+        })
+    }
+
+    pub fn local_builds(&self) -> Result<impl Iterator<Item = &releases::Build>, String> {
+        // A version listing validates every filename. A lookup only examines matching files.
+        if let Some(err) = &self.invalid_name {
+            return Err(err.clone());
+        }
+        Ok(self.names.keys())
+    }
+
+    fn lookup(&self, build: &releases::Build) -> Result<Lookup, String> {
+        let number = build.number();
+        let mut existing = catalog::find(&number).map(Snapshot::Builtin);
+        let dir = match &self.data_dir {
+            Ok(dir) => dir,
+            // A standalone executable can still compare its embedded snapshots without a data root.
+            Err(error) => return existing.map(Lookup::Existing).ok_or_else(|| error.clone()),
+        };
+        for name in self.names.get(build).into_iter().flatten() {
+            let source = path(dir, name);
+            let rows = read_rows(&source)?;
+            let verified = checked_counts(&source, Counts::actual(&rows))?;
+            match existing.as_mut() {
+                Some(snapshot) => {
+                    if !snapshot.matches(&rows) {
+                        return Err(format!(
+                            "{number} 有不同的默认参数清单：{} 与 {}。已保留原记录，请核对两份来源",
+                            snapshot.source(),
+                            source.display()
+                        ));
+                    }
+                    if let Snapshot::Local(_, _, already_verified) = snapshot {
+                        *already_verified |= verified;
+                    }
+                }
+                None => existing = Some(Snapshot::Local(source, rows, verified)),
+            }
+        }
+        Ok(match existing {
+            Some(snapshot) => Lookup::Existing(snapshot),
+            None => Lookup::Vacant(path(dir, &number)),
+        })
+    }
+
+    pub fn find(&self, build: &releases::Build) -> Result<Option<Snapshot>, String> {
+        match self.lookup(build)? {
+            Lookup::Existing(snapshot) => Ok(Some(snapshot)),
+            Lookup::Vacant(_) => Ok(None),
         }
     }
-    Ok(match existing {
-        Some(snapshot) => Lookup::Existing(snapshot),
-        None => Lookup::Vacant(path(&dir, &number)),
-    })
 }
 
-pub fn find(build: &releases::Build, data_dir: Option<&Path>) -> Result<Option<Snapshot>, String> {
-    match lookup(build, data_dir)? {
-        Lookup::Existing(snapshot) => Ok(Some(snapshot)),
-        Lookup::Vacant(_) => Ok(None),
-    }
-}
-
-pub fn local_numbers(dir: &Path) -> Result<Vec<String>, String> {
+fn local_numbers(dir: &Path) -> Result<Vec<String>, String> {
     let dir = dir.join("defaults");
     let fail = |e: io::Error| {
         format!(
@@ -189,7 +230,9 @@ fn store(build: &releases::Build, rows: Rows, expected: Option<Counts>) -> Resul
     }
     let conflict =
         |source: &str| format!("{number} 已有不同的默认参数清单：{source}。已保留原记录");
-    let (dest, action, verified) = match lookup(build, None)? {
+    let (dest, action, verified) = match SnapshotIndex::scan(manager::plugin_data_dir())?
+        .lookup(build)?
+    {
         Lookup::Existing(snapshot) => {
             if !snapshot.matches(&rows) {
                 return Err(conflict(&snapshot.source()));
@@ -279,6 +322,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_invalid_filename_only_blocks_lookup_of_the_complete_version_list() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let build = releases::parse("8.1.4.120").unwrap();
+        fs::create_dir(dir.join("defaults")).unwrap();
+        fs::write(path(dir, "invalid"), "").unwrap();
+        fs::write(path(dir, &build.number()), "NAME,DEFAULT_VALUE\nA,1\n").unwrap();
+        let snapshots = SnapshotIndex::scan(Ok(dir.to_owned())).unwrap();
+        assert!(snapshots.find(&build).unwrap().is_some());
+        assert!(
+            snapshots
+                .local_builds()
+                .err()
+                .unwrap()
+                .contains("版本记录无效 \"invalid\"")
+        );
+    }
+
+    #[test]
+    fn missing_data_root_keeps_builtins_and_reports_the_original_error_for_other_versions() {
+        let snapshots = SnapshotIndex::scan(Err("manager unavailable".into())).unwrap();
+        let builtin = releases::parse(catalog::BASE_80).unwrap();
+        assert!(matches!(
+            snapshots.find(&builtin),
+            Ok(Some(Snapshot::Builtin(_)))
+        ));
+        let local = releases::parse("8.1.4.120").unwrap();
+        assert_eq!(snapshots.find(&local).err().unwrap(), "manager unavailable");
+    }
+
+    #[test]
     fn legacy_snapshots_share_verification_only_when_their_values_agree() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
@@ -292,7 +366,7 @@ mod tests {
         fs::write(path(dir, first), csv).unwrap();
         fs::write(&legacy, "NAME,DEFAULT_VALUE\nB,\nA,01\n").unwrap();
         fs::write(legacy.with_extension("counts"), "2,2,1\n").unwrap();
-        let existing = || find(&build, Some(dir));
+        let existing = || SnapshotIndex::scan(Ok(dir.to_owned()))?.find(&build);
         let snapshot = existing().unwrap().unwrap();
         assert!(snapshot.verified());
         assert_eq!(
@@ -322,12 +396,18 @@ mod tests {
         let alternate = "V8.1.4.80-Build(2025.07.28-285229)ENT Pack25";
         let build = releases::parse(alternate).unwrap();
         assert!(matches!(
-            find(&build, Some(dir)),
+            SnapshotIndex::scan(Ok(dir.to_owned()))
+                .unwrap()
+                .find(&build),
             Ok(Some(Snapshot::Builtin(_)))
         ));
         fs::create_dir(dir.join("defaults")).unwrap();
         fs::write(path(dir, alternate), "NAME,DEFAULT_VALUE\nA,1\n").unwrap();
-        let err = find(&build, Some(dir)).err().unwrap();
+        let err = SnapshotIndex::scan(Ok(dir.to_owned()))
+            .unwrap()
+            .find(&build)
+            .err()
+            .unwrap();
         assert!(err.contains("不同") && err.contains(alternate), "{err}");
     }
 }

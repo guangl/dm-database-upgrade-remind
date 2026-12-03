@@ -126,19 +126,38 @@ impl Checklist {
         }
     }
 
-    pub fn show(&self, out: &mut impl Writer, has_instance: bool) -> String {
+    pub fn show(&self, mut out: Option<&mut impl Writer>, has_instance: bool) -> String {
         let mut summary = format!("升级待办 {} 项。", self.checks.len());
         if !has_instance {
             let collect = format!(
                 "实例影响待确认。源库采集命令：{COLLECT}。复查命令：dm-database-upgrade-remind compare --from before.dmbundle --to '{}'",
                 self.target
             );
-            out.notice(&collect);
+            if let Some(out) = out.as_deref_mut() {
+                out.notice(&collect);
+            }
             write!(summary, "\n{collect}").unwrap();
         }
+        if let Some(out) = out {
+            self.write_checks(out);
+        }
+        for check in self.checks.iter().take(3) {
+            write!(
+                summary,
+                "\n  {}  {}。{}",
+                preview(&check.name),
+                check.reason,
+                check.action
+            )
+            .unwrap();
+        }
+        summary
+    }
+
+    fn write_checks(&self, out: &mut impl Writer) {
         if self.checks.is_empty() {
             out.notice("本次参数对照未发现待办。");
-            return summary;
+            return;
         }
         out.section(Group::Tasks, "升级待办", self.checks.len());
         out.header([
@@ -161,17 +180,6 @@ impl Checklist {
         }
         out.end();
         out.notice("升级前可用 --checklist plan.toml 保存待办并填写期望运行值。升级后用 verify --checklist plan.toml --from after.dmbundle 核对实际运行值，业务用例单独记录。");
-        for check in self.checks.iter().take(3) {
-            write!(
-                summary,
-                "\n  {}  {}。{}",
-                preview(&check.name),
-                check.reason,
-                check.action
-            )
-            .unwrap();
-        }
-        summary
     }
 
     pub fn template(&self) -> Result<String, String> {

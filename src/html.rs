@@ -4,11 +4,20 @@ use crate::input::Instance;
 use crate::report::{Group, Writer};
 use std::fmt::Write;
 
-fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+fn push_escaped(out: &mut String, text: &str) {
+    let mut start = 0;
+    for (index, byte) in text.bytes().enumerate() {
+        let entity = match byte {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            _ => continue,
+        };
+        out.push_str(&text[start..index]);
+        out.push_str(entity);
+        start = index + 1;
+    }
+    out.push_str(&text[start..]);
 }
 
 impl Group {
@@ -28,7 +37,6 @@ impl Group {
 pub struct Page<'a> {
     notes: notes::Notes<'a>,
     body: String,
-    table: String,
     sources: String,
     is_source: bool,
     instance_rows: Option<usize>,
@@ -43,21 +51,25 @@ impl<'a> Page<'a> {
         body.push_str(include_str!("html/report.css"));
         body.push_str(r##"</style></head><body><header><div class="frame top"><span class="brand"><i aria-hidden="true"></i>dm-database-upgrade-remind</span><a href="#sources">版本与来源 ↓</a></div></header><main class="frame"><h1>达梦数据库升级参数评审</h1><dl class="versions">"##);
         for (label, value) in [("源构建", low), ("目标构建", high)] {
-            write!(
-                body,
-                "<div><dt>{label}</dt><dd>{}</dd></div>",
-                escape(value)
-            )
-            .unwrap();
+            write!(body, "<div><dt>{label}</dt><dd>").unwrap();
+            push_escaped(&mut body, value);
+            body.push_str("</dd></div>");
         }
         body.push_str("</dl>");
         Self {
             body,
-            table: String::new(),
             sources: String::new(),
             is_source: false,
             notes: notes::Notes::new(low, high, instance),
             instance_rows: instance.map(|data| data.rows.len()),
+        }
+    }
+
+    fn table(&mut self) -> &mut String {
+        if self.is_source {
+            &mut self.sources
+        } else {
+            &mut self.body
         }
     }
 
@@ -88,7 +100,9 @@ impl Writer for Page<'_> {
     }
 
     fn notice(&mut self, message: &str) {
-        write!(self.body, "<p class=\"notice\">{}</p>", escape(message)).unwrap();
+        self.body.push_str("<p class=\"notice\">");
+        push_escaped(&mut self.body, message);
+        self.body.push_str("</p>");
     }
 
     fn summary(&mut self, message: &str, counts: Option<[usize; 4]>) {
@@ -116,42 +130,42 @@ impl Writer for Page<'_> {
         }
         self.is_source = matches!(group, Group::Sources);
         if self.is_source {
-            self.table.push_str(r#"<section id="sources">"#);
+            self.sources.push_str(r#"<section id="sources">"#);
         } else {
-            write!(self.table, r#"<section data-group="{}">"#, group.id()).unwrap();
+            write!(self.body, r#"<section data-group="{}">"#, group.id()).unwrap();
         }
-        write!(self.table, r#"<h2>{title} <small>{rows} 项</small></h2><div class="scroll"><table aria-label="{title}">"#).unwrap();
+        write!(self.table(), r#"<h2>{title} <small>{rows} 项</small></h2><div class="scroll"><table aria-label="{title}">"#).unwrap();
     }
 
     fn header<'a>(&mut self, fields: impl IntoIterator<Item = &'a str>) {
-        self.table.push_str("<thead><tr>");
+        let table = self.table();
+        table.push_str("<thead><tr>");
         for field in fields {
-            write!(self.table, "<th scope=\"col\">{}</th>", escape(field)).unwrap();
+            table.push_str("<th scope=\"col\">");
+            push_escaped(table, field);
+            table.push_str("</th>");
         }
-        self.table.push_str("</tr></thead><tbody>");
+        table.push_str("</tr></thead><tbody>");
     }
 
     fn row<'a>(&mut self, fields: impl IntoIterator<Item = &'a str>) {
-        self.table.push_str("<tr>");
+        self.table().push_str("<tr>");
         let mut fields = fields.into_iter();
         if !self.is_source
             && let Some(name) = fields.next()
         {
-            self.notes.write_cell(&mut self.table, name);
+            self.notes.write_cell(&mut self.body, name);
         }
+        let table = self.table();
         for field in fields {
-            write!(self.table, "<td>{}</td>", escape(field)).unwrap();
+            table.push_str("<td>");
+            push_escaped(table, field);
+            table.push_str("</td>");
         }
-        self.table.push_str("</tr>");
+        table.push_str("</tr>");
     }
 
     fn end(&mut self) {
-        self.table.push_str("</tbody></table></div></section>");
-        if self.is_source {
-            self.sources = std::mem::take(&mut self.table);
-        } else {
-            self.body.push_str(&self.table);
-            self.table.clear();
-        }
+        self.table().push_str("</tbody></table></div></section>");
     }
 }
