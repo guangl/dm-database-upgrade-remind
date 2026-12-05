@@ -10,7 +10,7 @@
 - [命令与参数参考](docs/cli.md)包含全部选项、配置优先级、管道用法、Bash/Zsh 补全、退出码和 `dm-cli` 插件管理命令。
 - [GitHub 仓库与发布指南](docs/github.md)包含源码提交流程、CI 检查、标签发布、发行包下载与校验。
 
-项目首页可直接选择源构建和目标构建，点击四类差异数字查看参数，在两列中对照默认值、取值含义和来源。复制「本次对比链接」可分享当前构建、差异类别与筛选条件。展开「查全部参数」可按完整参数名查询（忽略大小写），不受差异筛选影响。例如查 `MEMORY_LEAK_CHECK`，两侧均为 `0`，标为「默认值相同」；「两侧均未收录」表示两个清单都没有这个名称，不表示默认值是 SQL NULL。
+项目首页可直接选择源基线版本和目标基线版本，点击四类差异数字查看参数，在两列中对照默认值、取值含义和来源。复制「本次对比链接」可分享当前构建、差异类别与筛选条件。展开「查全部参数」可按完整参数名查询（忽略大小写），不受差异筛选影响。例如查 `MEMORY_LEAK_CHECK`，两侧均为 `0`，标为「默认值相同」；「两侧均未收录」表示两个清单都没有这个名称，不表示默认值是 SQL NULL。
 
 ## 首次使用
 
@@ -36,6 +36,14 @@ dm-database-upgrade-remind verify --checklist plan.toml --from after.dmbundle -o
 ```
 
 报告首页按实例列出待办，运行值与文件值冲突的参数排在前面。验收采用 DBA 填写的期望运行值，可保留旧值。用例的验证结果单独记录。[清单字段、示例和退出码](docs/cli.md#升级后验收)
+
+如果只有升级前后的两个实例包，也可以直接核对两次采集之间哪些参数发生了变化。
+
+```sh
+dm-database-upgrade-remind diff --before before.dmbundle --after after.dmbundle -o drift.md
+```
+
+例如，升级后 `CAST_DIGIT_MODE` 的运行值仍为 `1`，文件值却从 `1` 变为 `0`。报告列出两次采集的值，DBA 可以在下次重启前核对这项配置是否符合变更计划。[实例包对比用法](docs/cli.md#对比两次实例采集)
 
 ## 安装独立命令
 
@@ -86,27 +94,27 @@ plugin=$(dm-cli show @guangl/dm-database-upgrade-remind --path)
 duckdb -readonly "$(dm-cli config --path data)/@guangl/dm-database-upgrade-remind/versions.duckdb"
 ```
 
-默认全局配置为 `~/.config/dm-cli/@guangl/dm-database-upgrade-remind/config.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/@guangl/dm-database-upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。显式部署遇到内容不同的已有文件时会提示冲突，以保留已有版本资料。
+默认全局配置为 `~/.config/dm-cli/@guangl/dm-database-upgrade-remind/config.toml`，默认 SQL 资料库为 `~/.local/share/dm-cli/data/@guangl/dm-database-upgrade-remind/versions.duckdb`。版本评审仍使用内置清单，无需先部署 SQL 资料库。如果已部署旧版 DuckDB 快照，可指定新的绝对目录并运行 `DM_PLUGIN_DATA_DIR=/path/to/new-data dm-database-upgrade-remind --install-data`，在新路径查询四段版本号。已有文件与内置快照内容不同时，安装命令会保留原文件。
 
 ## 选择版本
 
-在项目目录运行以下命令，查看内置的完整版本号。
+在项目目录运行以下命令，查看内置的四段基线版本号。
 
 ```sh
 cargo run --locked -- --list-versions
 ```
 
-四段短版本号唯一匹配时可以直接比较；同一版本对应多个构建时，命令会列出候选，请复制所需的完整构建号。也可以像下面这样固定源和目标构建。
+登记、导入、比较和验收都使用四段基线版本号，例如 `8.1.4.116`。已有配置、采集包和验收清单中的完整构建号会自动归入相应基线。同一基线下，来源不同且内容冲突的默认参数清单会提示冲突并保留原文件。
 
 ```sh
-low='V8.1.4.80-Build(2025.07.28-285229)ENT Pack24'
-high='V8.1.4.116-Build(2025.09.09-292243)ENT Pack6'
+low='8.1.4.80'
+high='8.1.4.116'
 cargo run --locked -- --low-version "$low" --high-version "$high" --output review.md
 ```
 
 报告开头汇总四类差异，优先列出默认值变化的参数，再列出仅目标清单有、仅源清单有和默认值待核实的参数。版本与来源表记录两个构建的出处。待核实项区分单侧缺值和两侧缺值，单侧缺值时保留另一侧的已知默认值。仅低版本清单有的参数，仍需结合版本说明核实是否废弃或改名。
 
-交互终端运行 `dm-database-upgrade-remind list` 可查看每个构建能否比较，并复制仅登记构建旁的导入命令。需要收录新构建时，可在装有 dmPython 的机器上运行 [只读采集脚本](scripts/collect_defaults.py)，再用 `dm-database-upgrade-remind import --bundle defaults.dmbundle` 导入。已有 CSV 时，可用 `dm-database-upgrade-remind import "$build" defaults.csv --source-counts 总数,唯一参数名数,NULL数` 核对源库采集统计。未提供统计的本地清单会在报告中标记为「清单完整性未核实」。[导出 SQL 与导入用法](docs/cli.md#导入一个构建的默认参数)
+交互终端运行 `dm-database-upgrade-remind list` 可查看每个基线版本的收录情况，并复制待导入版本旁的命令。需要收录新构建时，可在装有 dmPython 的机器上运行 [只读采集脚本](scripts/collect_defaults.py)，再用 `dm-database-upgrade-remind import --bundle defaults.dmbundle` 导入。已有 CSV 时，可用 `dm-database-upgrade-remind import "$build" defaults.csv --source-counts 总数,唯一参数名数,NULL数` 核对源库采集统计。未提供统计的本地清单会在报告中标记为「清单完整性未核实」。[导出 SQL 与导入用法](docs/cli.md#导入一个构建的默认参数)
 
 ## 对照实例
 
@@ -117,7 +125,7 @@ python3 scripts/collect_defaults.py --instance --host db --user reader -o prod.d
 dm-database-upgrade-remind compare --from prod.dmbundle --to 8.1.4.116
 ```
 
-工具从包中读取源构建号。实例对照优先展示运行值与文件值不同、运行值偏离目标默认值及资料缺失的行。点开「与目标一致」可查看其余记录。
+工具从包中读取源基线版本号。实例对照优先展示运行值与文件值不同、运行值偏离目标默认值及资料缺失的行。点开「与目标一致」可查看其余记录。
 
 加上源实例 CSV 后，每个默认值变化的参数都会在同一行并列显示两个版本的默认值和实例导出值。CSV 缺少该参数时显示「实例未导出此参数」。
 
@@ -133,7 +141,7 @@ PARA_NAME,PARA_VALUE,FILE_VALUE
 COMPATIBLE_MODE,2,2
 ```
 
-目标版本须有内置或本地导入的清单。源实例的版本尚未收录时，仍可用完整源版本号和 CSV 对照目标，此时只生成实例对照表，低版本默认值标为「待核实」。
+目标版本须有内置或本地导入的清单。源实例的版本尚未收录时，仍可用源基线版本号和 CSV 对照目标，此时只生成实例对照表，低版本默认值标为「待核实」。
 
 同一参数即使在实例中已经调到了目标默认值，只要两个版本的默认值不同，仍会进入版本差异清单。反过来，实例单独调过的参数不会因此成为版本差异。清单供 DBA 选择升级验证项，不推断升级后的实例生效值，也不生成改参指令。
 
@@ -150,8 +158,8 @@ cargo run --locked -- --config my-review.toml --output review.md --log-file revi
 
 | 配置项 | 命令行选项 | 用途 |
 | --- | --- | --- |
-| `low_version`、`high_version` | `--low-version`、`--high-version` | 指定四段短版本号或完整构建号 |
-| `from` | `--from` | 读取带有完整源构建号的实例采集包 |
+| `low_version`、`high_version` | `--low-version`、`--high-version` | 指定四段基线版本号 |
+| `from` | `--from` | 读取带有源基线版本号的实例采集包 |
 | `instance` | `--instance` | 可选，读取实例导出 CSV |
 | `output` | `--output` | 将完整报告写入指定文件，成功时原子替换已有报告。终端默认显示摘要，重定向或管道输出完整 Markdown |
 | `log_file` | `--log-file` | 将日志追加到指定文件，默认输出到 stderr |

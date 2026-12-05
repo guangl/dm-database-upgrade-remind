@@ -1,7 +1,7 @@
-pub const PACK24: &str = "V8.1.4.80-Build(2025.07.28-285229)ENT Pack24";
-pub const PACK6: &str = "V8.1.4.116-Build(2025.09.09-292243)ENT Pack6";
+pub const BASE_80: &str = "8.1.4.80";
+pub const BASE_116: &str = "8.1.4.116";
 
-/// Each entry identifies one exact vendor build. The embedded snapshot is
+/// Each entry identifies one baseline version. The embedded snapshot is
 /// available even if the executable is copied away from the source tree.
 pub struct Catalog {
     pub number: &'static str,
@@ -12,11 +12,8 @@ pub struct Catalog {
 
 pub const CATALOGS: &[Catalog] = include!(concat!(env!("OUT_DIR"), "/registry.rs"));
 
-pub fn find(number: &str) -> Result<&'static Catalog, String> {
-    CATALOGS
-        .iter()
-        .find(|entry| entry.number == number)
-        .ok_or_else(|| format!("未收录版本 {number}。可用 --list-versions 查看内置版本号"))
+pub fn find(number: &str) -> Option<&'static Catalog> {
+    CATALOGS.iter().find(|entry| entry.number == number)
 }
 
 #[cfg(test)]

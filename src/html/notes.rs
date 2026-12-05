@@ -1,7 +1,6 @@
-use super::escape;
+use super::push_escaped;
 use crate::input::Instance;
 use std::collections::BTreeMap;
-use std::fmt::Write;
 
 const NOTES: &str = include_str!("../../catalogs/parameter-notes.tsv");
 const SOURCES: &str = include_str!("../../catalogs/note-sources.tsv");
@@ -78,25 +77,31 @@ impl<'a> Notes<'a> {
     }
 
     pub(super) fn write_cell(&self, table: &mut String, name: &str) {
-        write!(table, "<td><details><summary>{}</summary>", escape(name)).unwrap();
+        table.push_str("<td><details><summary>");
+        push_escaped(table, name);
+        table.push_str("</summary>");
         if let Some(notes) = self.0.get(name) {
             for note in notes {
-                write!(
-                    table,
-                    "<p class=\"description\">{}</p><small>",
-                    escape(note.text)
-                )
-                .unwrap();
+                table.push_str("<p class=\"description\">");
+                push_escaped(table, note.text);
+                table.push_str("</p><small>");
                 for (index, source) in note.sources.iter().enumerate() {
                     if index != 0 {
                         table.push('、');
                     }
-                    let title = escape(source.title);
                     if let Some(url) = source.url {
-                        let href = escape(url).replace('"', "&quot;");
-                        write!(table, "<a href=\"{href}\">{title}</a>").unwrap();
-                    } else {
-                        table.push_str(&title);
+                        table.push_str("<a href=\"");
+                        for (index, part) in url.split('"').enumerate() {
+                            if index != 0 {
+                                table.push_str("&quot;");
+                            }
+                            push_escaped(table, part);
+                        }
+                        table.push_str("\">");
+                    }
+                    push_escaped(table, source.title);
+                    if source.url.is_some() {
+                        table.push_str("</a>");
                     }
                 }
                 table.push_str("</small>");
@@ -111,7 +116,7 @@ impl<'a> Notes<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{PACK6, PACK24};
+    use crate::catalog::{BASE_80, BASE_116};
 
     #[test]
     fn lookup_preserves_build_specific_meanings_and_instance_provenance() {
@@ -119,7 +124,7 @@ mod tests {
             "NAME, description \nUSER_PARAM,<instance & note>\nEMPTY, \n".as_bytes(),
         )
         .unwrap();
-        let notes = Notes::new("custom source", PACK6, Some(&data));
+        let notes = Notes::new("custom source", BASE_116, Some(&data));
         let mut cell = String::new();
         notes.write_cell(&mut cell, "CHAR_CHECK_INTEGRATED");
         assert!(cell.contains("1 执行检查") && !cell.contains("默认策略"));
@@ -133,7 +138,7 @@ mod tests {
 
     #[test]
     fn notes_cover_the_builtin_review_in_both_directions() {
-        for (low, high) in [(PACK24, PACK6), (PACK6, PACK24)] {
+        for (low, high) in [(BASE_80, BASE_116), (BASE_116, BASE_80)] {
             let notes = Notes::new(low, high, None);
             let before: BTreeMap<_, _> = crate::catalog::find(low)
                 .unwrap()

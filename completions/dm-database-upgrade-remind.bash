@@ -2,7 +2,7 @@ _dm_database_upgrade_remind() {
     local current=${COMP_WORDS[COMP_CWORD]} previous= candidate
     local sub=${COMP_WORDS[1]-} mode=options
     local review='-c --config -i --instance -o --output --checklist --low-version --high-version --from --to --log-level --log-file'
-    local choices="import add list compare verify help $review --list-versions --record-version --import-defaults --list-known-versions --install-data --dameng-plugin-info --completions --help --version -h -V"
+    local choices="import add list compare diff verify help $review --list-versions --record-version --import-defaults --list-known-versions --install-data --dameng-plugin-info --completions --help --version -h -V"
     COMPREPLY=()
     if (( COMP_CWORD > 0 )); then
         previous=${COMP_WORDS[COMP_CWORD-1]}
@@ -13,6 +13,7 @@ _dm_database_upgrade_remind() {
                 choices="$review --help -h"
                 [[ $current == -* ]] || mode=versions ;;
             verify) choices="--checklist --from -o --output --help -h" ;;
+            diff) choices="--before --after --exit-code -o --output --help -h" ;;
             import)
                 choices='--bundle --source-counts --help -h'
                 if [[ $current != -* ]]; then
@@ -28,13 +29,13 @@ _dm_database_upgrade_remind() {
                 fi ;;
             add) choices='--help -h'; [[ $current == -* ]] || mode=versions ;;
             list) choices='--details --help -h' ;;
-            help) choices='import add list compare verify' ;;
+            help) choices='import add list compare diff verify' ;;
         esac
     fi
     case "$previous" in
         --source-counts) return 0 ;;
         --low-version|--high-version|--to|--record-version|--import-defaults) mode=versions ;;
-        -i|--instance|-o|--output|-c|--config|--log-file|--from|--bundle|--checklist) mode=files ;;
+        -i|--instance|-o|--output|-c|--config|--log-file|--from|--bundle|--checklist|--before|--after) mode=files ;;
         --log-level) mode=options; choices='error info debug' ;;
         --completions) mode=options; choices='bash zsh' ;;
     esac

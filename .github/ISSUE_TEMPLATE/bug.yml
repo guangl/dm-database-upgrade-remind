@@ -20,6 +20,6 @@ body:
     id: result
     attributes:
       label: 实际结果和预期结果
-      description: 如涉及参数差异，请列出两个完整构建号及一个具体参数。
+      description: 如涉及参数差异，请列出两个基线版本号及一个具体参数。
     validations:
       required: true

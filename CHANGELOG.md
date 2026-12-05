@@ -1,11 +1,17 @@
 # 更新日志
 
-这里记录 dm-database-upgrade-remind 的用户可见变更。版本号跟随 Cargo 包，达梦数据库构建号用于标识参数清单。
+这里记录 dm-database-upgrade-remind 的用户可见变更。版本号跟随 Cargo 包，达梦数据库基线版本号用于标识参数清单。
 
 ## 未发布 · v1.0.0
 
 - 网页保留四类差异筛选，新增「查全部参数」：按完整参数名对照两份清单，区分已知值相同、默认值待核实与两侧均未收录。
 - 网页与 Rust 离线 HTML 报告按同一份出处清单匹配构建专属说明。正式默认参数清单仍为原有两份。
+
+- 加快带实例参数的终端评审摘要和 HTML 导出。多个本地版本共存时，`list --details` 只扫描一次清单目录。
+
+- 版本登记、采集、比较和升级验收统一使用四段基线号，例如 `8.1.4.116`。旧配置和采集包里的完整构建号仍可读取，采集无需提供 Pack。
+
+- 新增 `diff --before before.dmbundle --after after.dmbundle`，可离线核对两次实例采集的运行值、文件值和参数增减。用 `-o drift.md` 保存报告，脚本可用 `--exit-code` 检测差异。
 
 ## [0.1.4](https://github.com/guangl/dm-database-upgrade-remind/releases/tag/v0.1.4) · 2026-12-03
 

@@ -46,8 +46,8 @@ class WebReview(unittest.TestCase):
             subprocess.run([sys.executable, "scripts/build_web_catalog.py"], cwd=root, check=True)
             page = self.page
             page.goto((root / "docs/index.html").as_uri())
-            page.locator("#from").select_option("03134284368-20250728-285229-20149")
-            page.locator("#to").select_option("TEST-ONLY")
+            page.locator("#from").select_option("8.1.4.80")
+            page.locator("#to").select_option("9.9.9.9")
             row = page.locator("#rows section").filter(has_text="CHAR_CHECK_INTEGRATED")
             source, target = row.locator(".sides > div").all()
             with self.subTest(output="Pages"):
@@ -74,8 +74,8 @@ class WebReview(unittest.TestCase):
 
     def test_exact_lookup_and_existing_filters(self):
         page = self.page
-        page.locator("#from").select_option("03134284368-20250728-285229-20149")
-        page.locator("#to").select_option("03134284404-20250909-292243-20164")
+        page.locator("#from").select_option("8.1.4.80")
+        page.locator("#to").select_option("8.1.4.116")
         self.assertEqual(page.locator("#counts strong").all_text_contents(), ["2", "19", "3", "42"])
         page.locator("#query").fill("整型")
         old_rows = page.locator("#rows").inner_text()

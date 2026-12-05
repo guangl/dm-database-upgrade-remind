@@ -1,32 +1,21 @@
+use crate::defaults::SnapshotIndex;
 use chrono::NaiveDate;
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
 use tempfile::NamedTempFile;
 
 const HISTORY: &str = "manual-versions.txt";
-const FORMAT: &str = "需要完整达梦构建号，例如 V8.1.4.116-Build(2025.09.09-292243)ENT Pack6";
+const FORMAT: &str = "需要四段达梦基线版本号，例如 8.1.4.116";
 
 #[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
-pub struct Build {
-    edition: String,
-    version: [u32; 4],
-    date: NaiveDate,
-    revision: u64,
-    pack: Option<u32>,
-}
+pub struct Build([u32; 4]);
 
 impl Build {
     pub fn number(&self) -> String {
-        let [a, b, c, d] = self.version;
-        let pack = self.pack.map(|p| format!(" Pack{p}")).unwrap_or_default();
-        format!(
-            "V{a}.{b}.{c}.{d}-Build({}-{}){}{pack}",
-            self.date.format("%Y.%m.%d"),
-            self.revision,
-            self.edition
-        )
+        let [a, b, c, d] = self.0;
+        format!("{a}.{b}.{c}.{d}")
     }
 }
 
@@ -48,42 +37,38 @@ pub fn parse(raw: &str) -> Result<Build, String> {
     if text.chars().any(char::is_control) {
         return Err(FORMAT.into());
     }
+    let bare = text.strip_prefix('V').unwrap_or(&text);
+    if let Some(version) = version_parts(bare) {
+        return Ok(Build(version));
+    }
+
+    // Previous releases stored the complete vendor build in history, bundles
+    // and filenames. Validate that format before extracting its baseline.
     let (version, tail) = text
         .strip_prefix('V')
         .and_then(|v| v.split_once("-BUILD("))
         .ok_or(FORMAT)?;
+    let version = version_parts(version).ok_or(FORMAT)?;
     let (build, suffix) = tail.split_once(')').ok_or(FORMAT)?;
     let (date, revision) = build.split_once('-').ok_or(FORMAT)?;
-    let version = version_parts(version).ok_or(FORMAT)?;
-    if !digits(revision) {
+    NaiveDate::parse_from_str(date, "%Y.%m.%d").map_err(|_| FORMAT)?;
+    if !digits(revision) || revision.parse::<u64>().is_err() {
         return Err(FORMAT.into());
     }
-    let date = NaiveDate::parse_from_str(date, "%Y.%m.%d").map_err(|_| FORMAT)?;
-    let mut suffix = suffix.split_whitespace();
-    let edition = suffix
+    let mut fields = suffix.split_whitespace();
+    if !fields
         .next()
-        .filter(|s| s.bytes().all(|b| b.is_ascii_alphabetic()))
-        .ok_or(FORMAT)?;
-    let pack = suffix
-        .next()
-        .map(|field| {
-            field
-                .strip_prefix("PACK")
-                .filter(|s| digits(s))
-                .and_then(|s| s.parse().ok())
-                .ok_or(FORMAT)
-        })
-        .transpose()?;
-    if suffix.next().is_some() {
+        .is_some_and(|edition| edition.bytes().all(|b| b.is_ascii_alphabetic()))
+    {
         return Err(FORMAT.into());
     }
-    Ok(Build {
-        edition: edition.to_owned(),
-        version,
-        date,
-        revision: revision.parse().map_err(|_| FORMAT)?,
-        pack,
-    })
+    if let Some(field) = fields.next() {
+        let pack = field.strip_prefix("PACK").ok_or(FORMAT)?;
+        if !digits(pack) || pack.parse::<u32>().is_err() || fields.next().is_some() {
+            return Err(FORMAT.into());
+        }
+    }
+    Ok(Build(version))
 }
 
 fn read_history(dir: &Path) -> io::Result<String> {
@@ -93,21 +78,22 @@ fn read_history(dir: &Path) -> io::Result<String> {
     }
 }
 
-fn known(history: &str, imported: &[String]) -> Result<BTreeMap<Build, String>, String> {
-    let mut known = BTreeMap::new();
+fn known(dir: &Path, history: &str) -> Result<(BTreeSet<Build>, SnapshotIndex), String> {
+    let snapshots = SnapshotIndex::scan(Ok(dir.to_owned()))?;
+    let mut known = BTreeSet::new();
     for number in crate::catalog::CATALOGS
         .iter()
         .map(|c| c.number)
         .chain(history.lines())
-        .chain(imported.iter().map(String::as_str))
     {
         let key = parse(number).map_err(|err| format!("版本记录无效 {number:?}：{err}"))?;
-        known.entry(key).or_insert_with(|| number.to_owned());
+        known.insert(key);
     }
-    Ok(known)
+    known.extend(snapshots.local_builds()?.cloned());
+    Ok((known, snapshots))
 }
 
-fn read_known(dir: &Path) -> Result<BTreeMap<Build, String>, String> {
+fn read_known(dir: &Path) -> Result<(BTreeSet<Build>, SnapshotIndex), String> {
     let history = read_history(dir).map_err(|e| {
         format!(
             "读取 {} 失败：{}",
@@ -115,73 +101,43 @@ fn read_known(dir: &Path) -> Result<BTreeMap<Build, String>, String> {
             crate::diagnostic::io_error(&e)
         )
     })?;
-    known(&history, &crate::defaults::local_numbers(dir)?)
+    known(dir, &history)
+}
+
+pub fn known_numbers(dir: &Path) -> Result<impl Iterator<Item = String> + use<>, String> {
+    let (known, _) = read_known(dir)?;
+    Ok(known.into_iter().map(|build| build.number()))
 }
 
 pub fn resolve_pair(low: &str, high: &str) -> Result<(Build, Build), crate::Failure> {
-    let mut known_builds = None;
-    let mut resolve = |label: &str, raw: &str| {
-        let Some(version) = version_parts(raw.strip_prefix(['V', 'v']).unwrap_or(raw)) else {
-            return parse(raw).map_err(|err| {
-                crate::Failure::Usage(format!(
-                    "{label} {raw:?} 无效：{err}；也可使用四段短版本号，如 8.1.4.116"
-                ))
-            });
-        };
-        let builds = match &known_builds {
-            Some(builds) => builds,
-            None => known_builds.insert(read_known(&crate::manager::plugin_data_dir()?)?),
-        };
-        let matches: Vec<_> = builds.keys().filter(|b| b.version == version).collect();
-        match matches.as_slice() {
-            [build] => Ok((*build).clone()),
-            [] => Err(crate::Failure::Runtime(format!(
-                "{label} {raw} 未匹配到已知构建，请用 list 查看或指定完整构建号"
-            ))),
-            _ => {
-                let candidates = matches
-                    .iter()
-                    .map(|b| b.number())
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                Err(crate::Failure::Usage(format!(
-                    "{label} {raw} 匹配到多个构建，请指定完整构建号：\n{candidates}"
-                )))
-            }
-        }
+    let resolve = |label: &str, raw: &str| {
+        parse(raw).map_err(|err| crate::Failure::Usage(format!("{label} {raw:?} 无效：{err}")))
     };
-    Ok((resolve("源构建号", low)?, resolve("目标构建号", high)?))
+    Ok((resolve("源版本号", low)?, resolve("目标版本号", high)?))
 }
 
 pub fn list(dir: &Path, details: bool) -> Result<String, String> {
     let mut list = String::new();
     if details {
-        list.push_str("完整构建号\t清单状态\t参数数\t平台\t完整性\t操作\n");
+        list.push_str("基线版本号\t清单状态\t参数数\t平台\t完整性\t操作\n");
     }
-    for (build, number) in read_known(dir)? {
-        list.push_str(&number);
+    let (known, snapshots) = read_known(dir)?;
+    for build in known {
+        list.push_str(&build.number());
         if details {
             use crate::defaults::{self, Snapshot};
             use std::fmt::Write;
-            if let Ok(c) = crate::catalog::find(&build.number()) {
-                write!(
-                    list,
-                    "\t内置清单\t{}\t{}\t{}\t可比较",
-                    c.defaults.len(),
-                    c.platform,
-                    defaults::CHECKED
-                )
-                .unwrap();
-            } else if let Some(Snapshot::Local(_, rows, verified)) = defaults::local(dir, &build)? {
-                write!(
-                    list,
-                    "\t已导入\t{}\t—\t{}\t可比较",
-                    rows.len(),
-                    if verified {
-                        defaults::CHECKED
-                    } else {
-                        defaults::UNVERIFIED
+            if let Some(snapshot) = snapshots.find(&build)? {
+                let (kind, count, platform) = match &snapshot {
+                    Snapshot::Builtin(catalog) => {
+                        ("内置清单", catalog.defaults.len(), catalog.platform)
                     }
+                    Snapshot::Local(_, rows, _) => ("已导入", rows.len(), "—"),
+                };
+                write!(
+                    list,
+                    "\t{kind}\t{count}\t{platform}\t{}\t可比较",
+                    defaults::verification_label(snapshot.verified())
                 )
                 .unwrap();
             } else {
@@ -198,7 +154,7 @@ pub fn list(dir: &Path, details: bool) -> Result<String, String> {
     Ok(list)
 }
 
-pub fn record(dir: &Path, build: Build, number: &str) -> Result<String, String> {
+pub fn record(dir: &Path, build: Build) -> Result<String, String> {
     let failure = |e: io::Error| {
         format!(
             "登记版本失败（{}）：{}",
@@ -217,19 +173,15 @@ pub fn record(dir: &Path, build: Build, number: &str) -> Result<String, String> 
         .map_err(failure)?;
     lock.lock().map_err(failure)?;
     let history = read_history(dir).map_err(failure)?;
-    let imported = crate::defaults::local_numbers(dir)?;
-    let known = known(&history, &imported)?;
-    if let Some(existing) = known.get(&build) {
-        return Ok(format!("已知构建（重复）：{existing}\n"));
+    let (known, _) = known(dir, &history)?;
+    let number = build.number();
+    if known.contains(&build) {
+        return Ok(format!("已知版本（重复）：{number}\n"));
     }
-    let previous = known
-        .iter()
-        .rev()
-        .find(|(key, _)| key.edition == build.edition);
-    let message = match previous {
-        None => format!("首次登记 {} 构建：{number}\n", build.edition),
-        Some((latest, previous)) if &build > latest => format!("新版：{previous} → {number}\n"),
-        Some((_, latest)) => format!("补录旧版：{number}（当前最高：{latest}）\n"),
+    let message = match known.last() {
+        None => format!("首次登记基线版本：{number}\n"),
+        Some(previous) if &build > previous => format!("新版：{} → {number}\n", previous.number()),
+        Some(latest) => format!("补录旧版：{number}（当前最高：{}）\n", latest.number()),
     };
     let mut file = NamedTempFile::new_in(dir).map_err(failure)?;
     file.write_all(history.as_bytes()).map_err(failure)?;
