@@ -5,14 +5,15 @@
     ['changed', '默认值变化'], ['added', '仅目标清单有'],
     ['removed', '仅源清单有'], ['unknown', '默认值待核实']
   ];
-  const references = new Map([
-    ['8.1.4.80', 'pack24'],
-    ['8.1.4.116', 'pack6']
-  ]);
-  const manuals = {
-    storage: ['达梦手册 · DM 物理存储结构', 'https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html'],
-    init: ['达梦手册 · 初始化参数', 'https://eco.dameng.com/document/dm/zh-cn/pm/dminit-parameters.html']
-  };
+  // Resolve each note through its cataloged sources, never by release nickname.
+  const notesByName = new Map();
+  for (const note of upgradeCatalog.notes) {
+    const entries = notesByName.get(note.name) || [];
+    for (const source of upgradeCatalog.sources.filter(s => s.reference === note.reference)) {
+      entries.push({ ...source, description: note.description });
+    }
+    notesByName.set(note.name, entries);
+  }
   const builds = upgradeCatalog.builds;
   const url = new URL(location.href);
   const from = byId('from');
@@ -32,25 +33,29 @@
   }
 
   function descriptions(build, name) {
-    const pack = references.get(build.version);
-    return upgradeCatalog.notes.filter(note => note.name === name && (
-      Object.hasOwn(manuals, note.reference) ||
-      (pack && (note.reference === 'both' || note.reference === pack))
-    ));
+    return (notesByName.get(name) || []).filter(n => n.version === '*' || n.version === build.version);
+  }
+
+  function classify(oldValue, newValue) {
+    if (oldValue === undefined && newValue === undefined) return 'missing';
+    if (oldValue === undefined) return 'added';
+    if (newValue === undefined) return 'removed';
+    if (oldValue === null || newValue === null) return 'unknown';
+    return oldValue === newValue ? 'same' : 'changed';
+  }
+
+  function valueOf(build, name) {
+    return Object.hasOwn(build.defaults, name) ? build.defaults[name] : undefined;
   }
 
   function compare(before, after) {
     const names = new Set([...Object.keys(before.defaults), ...Object.keys(after.defaults)]);
     const differences = [];
     for (const name of [...names].sort()) {
-      const oldValue = before.defaults[name];
-      const newValue = after.defaults[name];
-      let group;
-      if (oldValue === undefined) group = 'added';
-      else if (newValue === undefined) group = 'removed';
-      else if (oldValue === null || newValue === null) group = 'unknown';
-      else if (oldValue !== newValue) group = 'changed';
-      else continue;
+      const oldValue = valueOf(before, name);
+      const newValue = valueOf(after, name);
+      const group = classify(oldValue, newValue);
+      if (group === 'same') continue;
       const oldNotes = descriptions(before, name);
       const newNotes = descriptions(after, name);
       const searchable = [name, ...oldNotes.map(n => n.description), ...newNotes.map(n => n.description)];
@@ -68,17 +73,35 @@
     if (!notes.length) cell.append(element('p', '用途待核实'));
     for (const note of notes) {
       const source = element('small');
-      if (Object.hasOwn(manuals, note.reference)) {
-        const [title, href] = manuals[note.reference];
-        const link = element('a', title);
-        link.href = href;
+      if (note.url.startsWith('https://')) {
+        const link = element('a', note.source);
+        link.href = note.url;
         source.append(link);
       } else {
-        source.textContent = '清单来源发行包注释';
+        source.textContent = note.source;
       }
       cell.append(element('p', note.description), source);
     }
     return cell;
+  }
+
+  const status = new Map([...groups, ['same', '默认值相同'], ['missing', '两侧均未收录']]);
+
+  function renderLookup() {
+    const result = byId('lookup-result');
+    const name = byId('lookup-name').value.trim().toUpperCase();
+    result.replaceChildren();
+    if (!name) return;
+    const before = builds.find(build => build.version === from.value);
+    const after = builds.find(build => build.version === to.value);
+    if (!before || !after || before === after) return;
+    const oldValue = valueOf(before, name);
+    const newValue = valueOf(after, name);
+    const sides = element('div');
+    sides.className = 'sides';
+    sides.append(side('源版本', oldValue, descriptions(before, name)),
+      side('目标版本', newValue, descriptions(after, name)));
+    result.append(element('strong', status.get(classify(oldValue, newValue))), sides);
   }
 
   function renderRows() {
@@ -119,6 +142,7 @@
     byId('comparison').hidden = !valid;
     byId('notice').textContent = valid ? '' : '请选择两个不同的已收录基线版本。';
     if (!valid) return;
+    renderLookup();
     rows = compare(before, after);
     for (const [key, label] of groups) {
       const count = rows.filter(row => row.group === key).length;
@@ -150,6 +174,7 @@
       renderPair();
     });
   }
+  byId('lookup-name').addEventListener('input', renderLookup);
   query.addEventListener('input', renderRows);
   renderPair();
 })();

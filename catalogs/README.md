@@ -9,7 +9,7 @@
 
 ## HTML 参数说明
 
-[参数说明表](parameter-notes.tsv)收录这两个构建评审中出现的参数。标记为 `pack24`、`pack6` 和 `both` 的说明根据下表对应发行包中 `dmserver` 的同名配置项注释整理。报告按四段基线版本关联清单。取值含义有差异时，分别展示对应发行包的说明。比如 `CHAR_CHECK_INTEGRATED` 的 0 在 Pack24 注释中表示默认策略，Pack6 注释中表示跳过检查。
+[参数说明表](parameter-notes.tsv)收录这两个构建评审中出现的参数。标记为 `pack24`、`pack6` 和 `both` 的说明根据下表对应发行包中 `dmserver` 的同名配置项注释整理。[出处清单](note-sources.tsv) 以 `reference` 关联说明表，每行记录一个适用的四段基线版本 `version`、显示用的 `source` 和 `url`（HTTPS 链接，无链接填 `-`）。这两份 TSV 使用原始制表符分列，字段内不使用制表符或换行。`both` 只对应已复核的两行构建，不自动继承给后续版本；`*` 仅用于不限构建的通用手册来源。网页和 Rust 离线 HTML 报告按同一份清单匹配；同一参数在两个构建的取值含义有差异时，分别展示两条说明。比如 `CHAR_CHECK_INTEGRATED` 的 0 在 Pack24 注释中表示默认策略，Pack6 注释中表示跳过检查。
 
 `storage` 和 `init` 条目整理自达梦手册。网页内嵌说明正文，并提供出处链接。默认值与差异计数始终取自版本清单。[DM 物理存储结构](https://eco.dameng.com/document/dm/zh-cn/pm/physical-storage.html) · [dminit 参数详解](https://eco.dameng.com/document/dm/zh-cn/pm/dminit-parameters.html)
 
@@ -86,6 +86,8 @@ ORDER BY change_kind;
 
 ## 新增达梦构建
 
+正式目录只接收可核验的默认参数清单。只有说明、版本号或测试样本时不收录；测试用的第三构建单独放在 `tests/fixtures/third-build/`。
+
 1. 使用对应的达梦发行包建库，在该构建上核实四段基线版本、构建标识和默认值来源。用上文查询记录参数总数、唯一名称数和 SQL NULL 数。把平台、包名、采集条件和复核结果补入来源记录。
 2. 在本目录存放 UTF-8 编码的 CSV，表头为 `NAME,DEFAULT_VALUE`，每个参数只出现一次，名称使用大写英文字母、数字和下划线。保留值的原始文本。空字段表示 SQL NULL。若新构建含有非 NULL 的空字符串，先扩展存档编码以区分两者，再收录该构建。
 3. 在 [versions.csv](versions.csv) 增加一行。每个四段基线版本对应一份清单。按现有表头记录不带 V 前缀的四段号 `version`、构建标识 `build_id`、`platform` 和 `source`，以及达梦安装包文件名 `package`、清单文件名 `snapshot` 和二者各自的 SHA-256。可用 `shasum -a 256 文件名` 计算文件摘要。
@@ -103,4 +105,4 @@ cargo test --locked
 
 `rebuild` 根据版本登记和各版本的存档 CSV 生成 `catalogs/versions.duckdb`。新库通过校验后才会替换已有快照。日常核对直接运行只读的 `check`。它校验清单文件的 SHA-256，对照 `schema.sql` 检查表和宏，并逐条核对版本元数据及参数默认值。Rust CLI 构建时从同一份版本登记和 CSV 生成静态表，运行时无需安装 DuckDB。
 
-更新内置构建或参数说明后，运行 `python3 scripts/build_web_catalog.py` 同步网页数据，使用 `--check` 检查生成结果。
+若有可核验的构建专属说明，在 `note-sources.tsv` 增加对应构建的出处行，在 `parameter-notes.tsv` 用相同的 `reference` 记录参数说明；无需修改 JS 或 Rust。更新内置构建或参数说明后，运行 `python3 scripts/build_web_catalog.py` 同步网页数据，使用 `--check` 检查生成结果。

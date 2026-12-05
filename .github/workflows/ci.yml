@@ -69,6 +69,14 @@ jobs:
       - name: Install Rust components
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy,llvm-tools-preview
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Exercise offline Pages and Rust reports with a third-build fixture
+        env:
+          # Relative paths are invalid: this test must supply its own absolute plugin directories.
+          DM_PLUGIN_CONFIG_DIR: must-not-inherit
+          DM_PLUGIN_DATA_DIR: must-not-inherit
+        run: |
+          "$RUNNER_TEMP/catalog-venv/bin/python" -m pip install playwright==1.56.0
+          rustup run stable "$RUNNER_TEMP/catalog-venv/bin/python" tests/test_web_review.py
       - name: Check CLI name and plugin ID
         shell: bash
         run: |
