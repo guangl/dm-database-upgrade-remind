@@ -29,7 +29,11 @@ jobs:
           persist-credentials: false
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.os }}
+          cmd-format: rustup run stable {0}
       - run: rustup run stable cargo test --locked --all-targets
       - name: Exercise collector and offline bundle import
         shell: bash
@@ -68,7 +72,11 @@ jobs:
           python -m coverage report --fail-under=95
       - name: Install Rust components
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy,llvm-tools-preview
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: llvm-cov-0.8.7
+          cmd-format: rustup run stable {0}
       - name: Exercise offline Pages and Rust reports with a third-build fixture
         env:
           # Relative paths are invalid: this test must supply its own absolute plugin directories.
